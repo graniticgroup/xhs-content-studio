@@ -1,0 +1,14 @@
+{
+  "name": "xhs-kol-studio",
+  "version": "1.0.0",
+  "description": "XHS KOL content creation: study each KOL's latest posts and draft brief-aligned content in their style",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "setup": "node setup.js",
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

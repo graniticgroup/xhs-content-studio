@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XHS KOL Content Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#121212);--panel:light-dark(#f7f5f3,#1c1b1b);--line:light-dark(#e6e1dc,#2e2c2b);
+  --ink:light-dark(#1d1a18,#f2eeea);--mute:light-dark(#6f6862,#a59d96);
+  --red:#ff2442;--red-soft:light-dark(#ffe8eb,#3a1519);--ok:light-dark(#0f7b4f,#4fd39a);--warn:light-dark(#9a5b00,#f0b357)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 "Noto Sans SC",system-ui,-apple-system,"PingFang SC",sans-serif}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+textarea{resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+label{display:block;font-weight:500;font-size:14px;margin:14px 0 6px}
+.hint{font-weight:400;color:var(--mute);font-size:13px}
+.btn{border:0;border-radius:999px;padding:11px 20px;min-height:44px;font-weight:700;cursor:pointer;background:var(--red);color:#fff}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.small{padding:7px 14px;min-height:36px;font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px max(4vw,16px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px}
+.logo b{background:var(--red);color:#fff;border-radius:8px;padding:2px 8px;font-size:15px}
+.status{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.ok::before{content:"● ";color:var(--ok)}.pill.no::before{content:"● ";color:var(--red)}
+main{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:0;min-height:calc(100vh - 70px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:22px max(2vw,16px) 40px}
+@media(min-width:1000px){aside form{position:sticky;top:16px}}
+@media(max-width:999px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
+aside h2{font-size:22px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+</style>
+<header>
+  <div class="logo"><b>XHS</b> KOL Content Studio</div>
+  <a href="/radar" style="color:var(--red);font-weight:700;text-decoration:none">市場雷達 →</a>
+  <div class="status" id="status"><span class="pill">Checking keys…</span></div>
+</header>
+
+<main>
+<aside>
+  <form id="f">
+    <h2>Campaign brief</h2>
+    <div class="row">
+      <div><label for="brand">Brand</label><input id="brand" placeholder="e.g. Lululemon"></div>
+      <div><label for="campaign">Campaign / product</label><input id="campaign" placeholder="e.g. Align 2026 launch"></div>
+    </div>
+    <label for="brief">Brief <span class="hint">— paste the full brief: objective, key messages, audience, timing</span></label>
+    <textarea id="brief" rows="8" placeholder="Objective, key messages, target audience, product selling points, timing…" required></textarea>
+    <label for="must">Must include <span class="hint">— hashtags, product shots, claims, @brand</span></label>
+    <textarea id="must" rows="2"></textarea>
+    <label for="donts">Don'ts</label>
+    <textarea id="donts" rows="2"></textarea>
+
+    <h2 style="margin-top:26px">KOL list</h2>
+    <label for="kols">One KOL per line <span class="hint">— profile link, user ID, xhslink share link, or exact nickname</span></label>
+    <textarea id="kols" rows="5" required placeholder="https://www.xiaohongshu.com/user/profile/5f3a1363000000000101f715&#10;20美金的故事"></textarea>
+
+    <div class="row">
+      <div><label for="format">Content format</label>
+        <select id="format"><option value="auto">Best fit per KOL</option><option value="video">Video script</option><option value="photo">Photo feed (图文)</option></select></div>
+      <div><label for="lang">Output language</label>
+        <select id="lang"><option value="zh-CN">简体中文</option><option value="zh-HK">繁體中文</option><option value="en">English</option></select></div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="go" type="submit">Generate content</button>
+      <button class="btn ghost" id="clear" type="button">Clear results</button>
+    </div>
+    <p class="hint" style="margin-top:14px">Each KOL uses about 3 RapidAPI calls and 2 DeepSeek calls.</p>
+  </form>
+</aside>
+
+<style>
+.results{padding:22px max(3vw,16px) 60px}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.bar h2{font-size:22px;margin-right:auto}
+.empty{border:2px dashed var(--line);border-radius:18px;padding:48px 24px;text-align:center;color:var(--mute)}
+.empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:8px}
+.steps{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:18px}
+.steps span{background:var(--panel);border-radius:999px;padding:6px 14px;font-size:14px}
+.card{border:1px solid var(--line);border-radius:18px;margin-bottom:22px;overflow:hidden;background:var(--bg)}
+.ch{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid var(--line)}
+.av{width:44px;height:44px;border-radius:50%;background:var(--red-soft);color:var(--red);display:grid;place-items:center;font-weight:900;font-size:18px;flex:none}
+.who{flex:1}
+.who h3{font-size:18px}
+.who a{color:var(--mute);font-size:13px}
+.meta{color:var(--mute);font-size:13px}
+.pipe{display:flex;gap:6px;font-size:12.5px;flex-wrap:wrap}
+.pipe span{border-radius:999px;padding:3px 10px;background:var(--panel);color:var(--mute);white-space:nowrap}
+.pipe .run{background:var(--red-soft);color:var(--red);animation:pulse 1.2s infinite}
+.pipe .done{color:var(--ok)}.pipe .done::before{content:"✓ "}
+.pipe .fail{color:var(--red)}
+@keyframes pulse{50%{opacity:.55}}
+.tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 10px;cursor:pointer;color:var(--mute);font-weight:500;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+.body{padding:18px}
+.err{background:var(--red-soft);color:var(--red);border-radius:12px;padding:12px 14px;margin:14px 18px}
+.sec{margin-bottom:20px}
+.sec h4{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:500}
+.lead{font-size:17px;font-weight:500}
+.titles{display:grid;gap:6px;padding:0;margin:0;list-style:none}
+.titles li{background:var(--panel);border-radius:10px;padding:8px 12px;font-weight:700}
+.scenes{width:100%;border-collapse:collapse;font-size:14.5px}
+.scenes th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:8px;border-bottom:1px solid var(--line)}
+.scenes td{vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}
+.scenes td:first-child{white-space:nowrap;font-weight:700;color:var(--red)}
+.vo{font-weight:500}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.img{border:1px solid var(--line);border-radius:12px;padding:12px}
+.img b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font-size:13px;margin-bottom:6px}
+.img p{margin:4px 0;font-size:14px}.img em{color:var(--mute);font-style:normal}
+.caption{white-space:pre-wrap;background:var(--panel);border-radius:12px;padding:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tags span{color:#1f5fbf;background:light-dark(#eaf1fc,#16243a);border-radius:6px;padding:2px 8px;font-size:14px}
+ul.plain{margin:0;padding-left:1.2em}
+.scenes.check td:first-child{font-weight:500;width:40%;color:var(--ink);white-space:normal}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 24px}
+.post{border-bottom:1px solid var(--line);padding:12px 0}
+.post:last-child{border:0}
+.post a{font-weight:700;color:var(--ink)}
+.post p{margin:4px 0;color:var(--mute);font-size:14px;white-space:pre-wrap}
+.nums{font-size:13px;color:var(--mute)}
+details{margin-top:6px}summary{cursor:pointer;color:var(--red);font-size:14px;font-weight:500;min-height:32px;display:flex;align-items:center}
+.post p.transcript{color:var(--ink);background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px;max-height:320px;overflow:auto}
+.revise{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.revise input{flex:1 1 240px}
+.revise select{width:auto}
+@media(max-width:600px){.scenes thead{display:none}.scenes tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.scenes td{border:0;padding:2px 0}}
+</style>
+<section class="results">
+  <div class="bar">
+    <h2>Content drafts</h2>
+    <button class="btn ghost small" id="copyAll" type="button">Copy all</button>
+    <button class="btn ghost small" id="dl" type="button">Download .md</button>
+  </div>
+  <div id="out"></div>
+</section>
+</main>
+
+<script>
+{
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtN = (n) => n == null ? "–" : n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, "") + "万" : String(n);
+const FIELDS = ["brand", "campaign", "brief", "must", "donts", "kols", "format", "lang"];
+const STORE = "xhs-kol-studio-v1";
+let state = { items: [] }; // items: {id, input, status:{fetch,style,draft}, kol, style, draft, error, tab, format}
+
+function save() {
+  try {
+    const form = Object.fromEntries(FIELDS.map((k) => [k, $("#" + k).value]));
+    localStorage.setItem(STORE, JSON.stringify({ form, items: state.items.map((i) => ({ ...i, busy: false })) }));
+  } catch {}
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (!s) return;
+    for (const k of FIELDS) if (s.form && s.form[k] != null) $("#" + k).value = s.form[k];
+    state.items = (s.items || []).map((i) => {
+      for (const k of ["fetch", "style", "draft"]) if (i.status[k] === "run") i.status[k] = "fail";
+      return i;
+    });
+  } catch {}
+}
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+function briefData() {
+  return { brand: $("#brand").value.trim(), campaign: $("#campaign").value.trim(), text: $("#brief").value.trim(), mustInclude: $("#must").value.trim(), donts: $("#donts").value.trim() };
+}
+
+async function runItem(it, from = "fetch", feedback = "") {
+  it.error = ""; it.busy = true;
+  const lang = $("#lang").value;
+  try {
+    if (from === "fetch") {
+      it.status = { fetch: "run", style: "", draft: "" }; render();
+      it.kol = await api("/api/kol", { input: it.input });
+      it.status.fetch = "done"; from = "style";
+    }
+    if (from === "style") {
+      it.status.style = "run"; it.status.draft = ""; render();
+      it.style = await api("/api/style", { kol: it.kol, lang });
+      it.status.style = "done"; from = "draft";
+    }
+    if (from === "draft") {
+      it.status.draft = "run"; render();
+      it.draft = await api("/api/draft", { brief: briefData(), kol: it.kol, style: it.style, format: it.format || $("#format").value, lang, feedback, previous: feedback ? it.draft : null });
+      it.status.draft = "done"; it.tab = "draft";
+    }
+  } catch (e) {
+    for (const k in it.status) if (it.status[k] === "run") it.status[k] = "fail";
+    it.error = e.message;
+  }
+  it.busy = false; render(); save();
+}
+
+async function pool(items, n, fn) {
+  const q = [...items];
+  await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); }));
+}
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const lines = [...new Set($("#kols").value.split(/\n/).map((s) => s.trim()).filter(Boolean))];
+  if (!lines.length) return;
+  state.items = lines.map((input, i) => ({ id: Date.now() + "-" + i, input, status: { fetch: "", style: "", draft: "" }, tab: "draft", format: "" }));
+  $("#go").disabled = true; $("#go").textContent = "Working…";
+  render(); save();
+  await pool(state.items, 2, (it) => runItem(it));
+  $("#go").disabled = false; $("#go").textContent = "Generate content";
+});
+$("#clear").addEventListener("click", () => { state.items = []; render(); save(); });
+for (const k of FIELDS) $("#" + k).addEventListener("change", save);
+
+// ---------- rendering ----------
+const STEP = { fetch: "Latest posts", style: "Style study", draft: "Draft" };
+function pipe(st) {
+  return `<div class="pipe">${Object.keys(STEP).map((k) => `<span class="${st[k] || ""}">${STEP[k]}</span>`).join("")}</div>`;
+}
+
+function render() {
+  const out = $("#out");
+  if (!state.items.length) {
+    out.innerHTML = `<div class="empty"><strong>Brief in, KOL-native drafts out</strong>Fill in the brief and paste your KOL list, then press Generate.<div class="steps"><span>1 · Pull each KOL's latest 3 posts</span><span>2 · Study their style</span><span>3 · Write a draft in their voice</span></div></div>`;
+    return;
+  }
+  out.innerHTML = state.items.map(card).join("");
+}
+
+function card(it) {
+  const u = it.kol?.user;
+  const name = u?.nickname || it.input;
+  const tab = it.tab || "draft";
+  const tabs = [["draft", "Content draft"], ["style", "KOL style"], ["posts", "Latest posts"]];
+  let body = "";
+  if (tab === "draft") body = it.draft ? draftHtml(it.draft) : placeholder(it, "draft");
+  if (tab === "style") body = it.style ? styleHtml(it.style) : placeholder(it, "style");
+  if (tab === "posts") body = it.kol ? postsHtml(it.kol) : placeholder(it, "fetch");
+  return `<article class="card" data-id="${esc(it.id)}">
+    <div class="ch"><div class="av">${esc([...name][0] || "?")}</div>
+      <div class="who"><h3>${esc(name)}</h3>
+        <div class="meta">${u ? `${fmtN(u.fans)} followers · ${fmtN(u.likesAndSaves)} likes & saves${u.location ? " · " + esc(u.location) : ""} · <a href="${esc(u.url)}" target="_blank" rel="noopener">profile ↗</a>` : esc(it.input)}</div>
+        ${it.kol && it.kol.resolvedVia.startsWith("closest") ? `<div class="meta" style="color:var(--warn)">Matched by ${esc(it.kol.resolvedVia)} — check this is the right account.</div>` : ""}
+      </div>${pipe(it.status)}</div>
+    ${it.error ? `<div class="err">${esc(it.error)}</div>` : ""}
+    <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div>
+    <div class="body">${body}</div>
+    <div class="revise">
+      <select data-format aria-label="Format for this KOL">${[["", "Default format"], ["auto", "Best fit"], ["video", "Video"], ["photo", "Photo feed"]].map(([v, l]) => `<option value="${v}" ${it.format === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <input data-feedback placeholder="Revision note, e.g. make it funnier, add a gym scene" aria-label="Revision note">
+      <button class="btn small" data-act="redraft" ${it.busy || !it.style ? "disabled" : ""}>Rewrite draft</button>
+      <button class="btn ghost small" data-act="retry" ${it.busy ? "disabled" : ""}>Re-run all</button>
+      <button class="btn ghost small" data-act="copy" ${!it.draft ? "disabled" : ""}>Copy</button>
+    </div>
+  </article>`;
+}
+
+function placeholder(it, step) {
+  const s = it.status[step];
+  if (s === "run" || (it.busy && !s)) return `<p class="meta">Working on it…</p>`;
+  if (s === "fail" || it.error) return `<p class="meta">Not available — see the error above, then press Re-run all.</p>`;
+  return `<p class="meta">Waiting…</p>`;
+}
+
+function list(a) { return Array.isArray(a) && a.length ? `<ul class="plain">${a.map((x) => `<li>${esc(typeof x === "object" ? Object.values(x).join(" — ") : x)}</li>`).join("")}</ul>` : "–"; }
+function sec(title, html) { return html ? `<div class="sec"><h4>${title}</h4>${html}</div>` : ""; }
+
+function draftHtml(d) {
+  const v = d.video, p = d.photo;
+  let fmt = "";
+  if (v && v.scenes) {
+    fmt = sec(`Video script · ${esc(v.duration || "")}${v.music_mood ? " · BGM: " + esc(v.music_mood) : ""}`,
+      (v.hook ? `<p><b>Hook:</b> ${esc(v.hook)}</p>` : "") +
+      `<div class="scroll"><table class="scenes"><thead><tr><th>Time</th><th>Shot</th><th>On screen</th><th>Voiceover</th><th>Text</th></tr></thead><tbody>${v.scenes.map((s) =>
+        `<tr><td>${esc(s.time)}</td><td>${esc(s.shot)}</td><td>${esc(s.action)}</td><td class="vo">${esc(s.voiceover)}</td><td>${esc(s.on_screen_text)}</td></tr>`).join("")}</tbody></table></div>`);
+  } else if (p && p.images) {
+    fmt = sec(`Photo feed · ${esc(p.image_count || p.images.length)} images`,
+      `<div class="imgs">${p.images.map((im, i) => `<div class="img"><b>${esc(im.no || i + 1)}</b><p>${esc(im.shot)}</p><p><em>Composition:</em> ${esc(im.composition)}</p><p><em>Styling:</em> ${esc(im.styling)}</p>${im.text_overlay ? `<p><em>Text:</em> ${esc(im.text_overlay)}</p>` : ""}</div>`).join("")}</div>`);
+  }
+  return `
+    ${sec("Content direction", `<p class="lead">${esc(d.content_direction)}</p><p class="meta">${esc(d.why_it_fits)}</p>`)}
+    ${sec("Title options", `<ol class="titles">${(d.title_options || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ol>`)}
+    ${sec("Cover", `<p>${esc(d.cover)}</p>`)}
+    ${fmt}
+    ${sec("Caption", `<div class="caption">${esc(d.caption)}</div>`)}
+    ${sec("Hashtags", `<div class="tags">${(d.hashtags || []).map((t) => `<span>${esc(t)}</span>`).join("")}</div>`)}
+    <div class="grid2">
+      ${sec("Shooting guideline", list(d.shooting_guideline))}
+      ${sec("Risks to watch", list(d.risks))}
+    </div>
+    ${sec("Brief checklist", Array.isArray(d.brief_checklist) ? `<table class="scenes check"><tbody>${d.brief_checklist.map((c) => `<tr><td>${esc(c.requirement)}</td><td>${esc(c.how_covered)}</td></tr>`).join("")}</tbody></table>` : "")}`;
+}
+
+function styleHtml(s) {
+  const rows = [["Persona", s.persona], ["Format mix", s.format_mix], ["Tone of voice", s.tone_of_voice], ["Title formula", s.title_formula], ["Hook style", s.hook_style], ["Video structure", s.video_structure], ["Visual style", s.visual_style], ["Caption style", s.caption_style], ["Audience", s.audience], ["Best performer", s.best_performer]];
+  return `${sec("Summary", `<p class="lead">${esc(s.one_liner)}</p>`)}
+    ${sec("Content pillars", `<div class="tags">${(s.content_pillars || []).map((t) => `<span>${esc(t)}</span>`).join("")}</div>`)}
+    ${Array.isArray(s.signature_phrases) && s.signature_phrases.length ? sec("Signature phrases", `<div class="tags">${s.signature_phrases.map((t) => `<span>“${esc(t)}”</span>`).join("")}</div>`) : ""}
+    <div class="grid2">${rows.filter((r) => r[1]).map(([k, v]) => sec(k, `<p style="margin:0">${esc(v)}</p>`)).join("")}</div>
+    <div class="grid2">${sec("Briefing tips", list(s.brand_fit_tips))}${sec("Avoid", list(s.avoid))}</div>
+    ${sec("Confidence", `<p class="meta">${esc(s.confidence)}</p>`)}`;
+}
+
+function postsHtml(k) {
+  if (!k.posts.length) return `<p class="meta">No public posts found.</p>`;
+  return k.posts.map((p) => `<div class="post"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title || "(untitled)")}</a>
+    <div class="nums">${esc(p.date)} · ${p.type === "video" ? "Video" : `Photo · ${p.imageCount} images`} · ♥ ${fmtN(p.likes)} · ★ ${fmtN(p.collects)} · 💬 ${fmtN(p.comments)}</div>
+    <p>${esc(p.desc)}</p>
+    ${p.transcript ? `<details><summary>What they say${p.durationSec ? ` · ${esc(p.durationSec)}s` : ""}</summary><p class="transcript">${esc(p.transcript)}</p></details>` : p.type === "video" ? `<div class="nums">No subtitles for this video</div>` : ""}</div>`).join("") + (k.user.bio ? sec("Bio", `<p class="meta">${esc(k.user.bio)}</p>`) : "");
+}
+
+// ---------- markdown export ----------
+function md(it) {
+  const d = it.draft, u = it.kol?.user || {};
+  if (!d) return "";
+  const L = [`## ${u.nickname || it.input}`, `${u.url || ""}`, "", `**Content direction:** ${d.content_direction}`, "", `*Why it fits:* ${d.why_it_fits}`, "", "**Title options**", ...(d.title_options || []).map((t, i) => `${i + 1}. ${t}`), "", `**Cover:** ${d.cover}`, ""];
+  if (d.video?.scenes) {
+    L.push(`**Video script** (${d.video.duration || ""}) — BGM: ${d.video.music_mood || "-"}`, "", `Hook: ${d.video.hook || ""}`, "", "| Time | Shot | On screen | Voiceover | Text |", "|---|---|---|---|---|",
+      ...d.video.scenes.map((s) => `| ${[s.time, s.shot, s.action, s.voiceover, s.on_screen_text].map((x) => String(x ?? "").replace(/\|/g, "/").replace(/\n/g, " ")).join(" | ")} |`), "");
+  } else if (d.photo?.images) {
+    L.push("**Photo feed guideline**", ...d.photo.images.map((im, i) => `${im.no || i + 1}. ${im.shot} — Composition: ${im.composition}; Styling: ${im.styling}${im.text_overlay ? `; Text: ${im.text_overlay}` : ""}`), "");
+  }
+  L.push("**Caption**", "", d.caption || "", "", (d.hashtags || []).join(" "), "", "**Shooting guideline**", ...(d.shooting_guideline || []).map((x) => `- ${x}`), "", "**Brief checklist**", ...(d.brief_checklist || []).map((c) => `- ${c.requirement}: ${c.how_covered}`), "", "**Risks**", ...(d.risks || []).map((x) => `- ${x}`), "");
+  return L.join("\n");
+}
+function allMd() {
+  const b = briefData();
+  return [`# ${b.brand || "Campaign"} — ${b.campaign || "KOL content drafts"}`, "", ...state.items.map(md).filter(Boolean)].join("\n");
+}
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(() => (btn.textContent = t), 1500); }
+  catch { btn.textContent = "Copy failed"; }
+}
+
+$("#out").addEventListener("click", (e) => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const it = state.items.find((i) => i.id === c.dataset.id); if (!it) return;
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { it.tab = tab.dataset.tab; render(); save(); return; }
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "redraft") runItem(it, "draft", $("[data-feedback]", c).value.trim());
+  if (act === "retry") runItem(it, "fetch");
+  if (act === "copy") copy(md(it), e.target);
+});
+$("#out").addEventListener("change", (e) => {
+  if (!e.target.matches("[data-format]")) return;
+  const it = state.items.find((i) => i.id === e.target.closest(".card").dataset.id);
+  if (it) { it.format = e.target.value; save(); }
+});
+$("#copyAll").addEventListener("click", (e) => copy(allMd(), e.target));
+$("#dl").addEventListener("click", () => {
+  const blob = new Blob([allMd()], { type: "text/markdown" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(briefData().brand || "kol").replace(/[^\w一-鿿-]+/g, "_")}_drafts.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  $("#status").innerHTML = `<span class="pill ${h.rapidapi ? "ok" : "no"}">RapidAPI</span><span class="pill ${h.deepseek ? "ok" : "no"}">DeepSeek · ${esc(h.model)}</span>`;
+}).catch(() => { $("#status").innerHTML = `<span class="pill no">Server offline</span>`; });
+
+load(); render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>市場雷達 · XHS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#121212);--panel:light-dark(#f7f5f3,#1c1b1b);--line:light-dark(#e6e1dc,#2e2c2b);
+  --ink:light-dark(#1d1a18,#f2eeea);--mute:light-dark(#6f6862,#a59d96);
+  --red:#ff2442;--red-soft:light-dark(#ffe8eb,#3a1519);
+  --pos:light-dark(#0f7b4f,#4fd39a);--neu:light-dark(#8a837c,#9a948e);--neg:light-dark(#c42b2b,#ff6b6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 "Noto Sans TC","PingFang HK",system-ui,sans-serif}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px}
+textarea{width:100%;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.btn{border:0;border-radius:999px;padding:9px 18px;min-height:40px;font-weight:700;cursor:pointer;background:var(--red);color:#fff;white-space:nowrap}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.sm{padding:5px 12px;min-height:32px;font-size:14px}
+.muted{color:var(--mute);font-size:13.5px}
+.err{background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;margin:10px 0}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:36px 20px;text-align:center;color:var(--mute)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px max(4vw,16px);border-bottom:1px solid var(--line)}
+.logo{font-weight:900;font-size:19px;display:flex;gap:8px;align-items:center}
+.logo b{background:var(--red);color:#fff;border-radius:7px;padding:1px 8px;font-size:14px}
+header nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+header nav a{color:var(--mute);text-decoration:none;padding:6px 10px;border-radius:8px;font-size:14px}
+header nav a.on{color:var(--ink);background:var(--panel)}
+.fn{display:flex;gap:6px;padding:12px max(4vw,16px) 0;border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;background:var(--bg);z-index:5}
+.fn button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px 12px;font-size:16px;font-weight:700;color:var(--mute);cursor:pointer;white-space:nowrap}
+.fn button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+.fn button small{display:block;font-weight:400;font-size:12px}
+@media(max-width:700px){.fn button small{display:none}.fn button{padding:10px 10px 12px}}
+main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0 18px}
+.bar label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:15px}
+.chip[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.sec-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:26px 0 8px}
+.sec-h h2{font-size:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:8px 0 16px}
+.kpi{background:var(--panel);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-size:24px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.2}
+</style>
+<header>
+  <div class="logo"><b>XHS</b> 市場雷達</div>
+  <nav><a href="/radar" class="on">市場雷達</a><a href="/">KOL 內容工作室</a></nav>
+  <span class="muted" id="status">檢查 API…</span>
+</header>
+<div class="fn" role="tablist">
+  <button role="tab" data-fn="trend" aria-selected="true">趨勢<small>全站熱點 · 類目熱門</small></button>
+  <button role="tab" data-fn="longtail" aria-selected="false">長尾詞<small>輸入一個詞，展開搜索聯想</small></button>
+  <button role="tab" data-fn="voice" aria-selected="false">用戶聲音<small>評論 + 情緒分析</small></button>
+  <button role="tab" data-fn="topic" aria-selected="false">話題追蹤<small>品牌 / 節日話題變化</small></button>
+</div>
+
+<main>
+
+<style>
+.strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.insp{flex:0 0 170px;scroll-snap-align:start;background:var(--panel);border-radius:12px;overflow:hidden}
+.insp .ph{aspect-ratio:3/4;background:var(--line) center/cover no-repeat;position:relative}
+.insp .ph span{position:absolute;left:8px;top:8px;background:var(--red);color:#fff;font-weight:900;border-radius:6px;padding:0 7px;font-size:13px}
+.insp div.t{padding:8px 10px 10px;font-size:14px;font-weight:500;line-height:1.35}
+.insp div.v{padding:0 10px 10px;color:var(--mute);font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.post{background:var(--panel);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;color:inherit;text-decoration:none}
+.post .ph{aspect-ratio:3/4;background:var(--line) center/cover no-repeat;position:relative}
+.post .ph .rk{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-weight:900;border-radius:6px;padding:0 7px;font-size:13px}
+.post .ph .tg{position:absolute;right:8px;top:8px;display:flex;gap:4px}
+.post .ph .tg i{font-style:normal;background:rgba(0,0,0,.6);color:#fff;border-radius:5px;padding:0 6px;font-size:12px}
+.post .body{padding:10px 12px 12px;display:grid;gap:6px}
+.post .tt{font-weight:700;font-size:14.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post .au{color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.post .st{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 10px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.post .st span{color:var(--mute)}.post .st b{font-weight:700;color:var(--ink)}
+</style>
+<section id="fn-trend">
+  <div class="sec-h"><h2>全站熱點</h2><span class="muted">小紅書創作者中心「靈感熱點」，即時人氣</span><button class="btn ghost sm" id="inspReload">重新整理</button></div>
+  <div class="strip" id="insp"><div class="muted">載入中…</div></div>
+
+  <div class="sec-h"><h2>類目熱門內容</h2><span class="muted">蒲公英熱門筆記</span></div>
+  <div class="chips" id="cats"></div>
+  <div class="bar">
+    <label>時間範圍<select id="tDays"><option value="3">近 3 天</option><option value="7" selected>近 7 天</option><option value="14">近 14 天</option><option value="30">近 30 天</option></select></label>
+    <label>排序<select id="tSort"><option value="reads">閱讀量</option><option value="engagement">互動量</option><option value="exposure">曝光量</option><option value="saves">收藏數</option><option value="engagementRate">互動率</option></select></label>
+    <label>數量<select id="tPages"><option value="1">前 10</option><option value="2" selected>前 20</option><option value="3">前 30</option><option value="5">前 50</option></select></label>
+    <label>關鍵詞篩選（可留空）<input id="tKw" placeholder="例如 圣诞"></label>
+    <button class="btn" id="tGo">查看</button>
+    <button class="btn ghost" id="tCsv" disabled>下載 CSV</button>
+  </div>
+  <div id="tOut"><div class="empty">選擇類目後按「查看」</div></div>
+</section>
+
+<style>
+.lt-tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.lt-node{background:var(--panel);border-radius:12px;padding:12px 14px}
+.lt-node h3{font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.lt-node ul{margin:8px 0 0;padding-left:1.1em;font-size:14.5px}
+.lt-node li{margin:2px 0}
+.comp{font-size:12.5px;color:var(--mute);margin-top:4px}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+.group{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.group h3{font-size:16px;color:var(--red)}
+.picks li{margin:4px 0}
+</style>
+<section id="fn-longtail" hidden>
+  <div class="sec-h"><h2>長尾詞抓取</h2><span class="muted">來自小紅書搜索下拉聯想，按小紅書顯示順序，不含搜索量</span></div>
+  <div class="bar">
+    <label>種子關鍵詞<input id="lKw" placeholder="例如 防晒、香水、口红" size="22"></label>
+    <label>展開層數<select id="lDepth"><option value="1">1 層（約 15 個詞，1 次調用）</option><option value="2" selected>2 層（約 150 個詞，約 16 次調用）</option></select></label>
+    <button class="btn" id="lGo">抓取長尾詞</button>
+    <button class="btn ghost" id="lAi" disabled>AI 按意圖分組</button>
+    <button class="btn ghost" id="lCsv" disabled>下載 CSV</button>
+    <button class="btn ghost" id="lCopy" disabled>複製全部</button>
+  </div>
+  <div id="lOut"><div class="empty">輸入一個詞，例如「防晒」，展開它在小紅書上的長尾搜索詞</div></div>
+  <div id="lGroups"></div>
+</section>
+
+<style>
+.ntable{width:100%;border-collapse:collapse;font-size:14px}
+.ntable th{text-align:left;color:var(--mute);font-weight:500;font-size:12.5px;padding:6px;border-bottom:1px solid var(--line)}
+.ntable td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ntable td.n,.ntable th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ntable tfoot td{font-weight:900}
+.thumb{width:44px;height:58px;border-radius:6px;background:var(--line) center/cover no-repeat;flex:none}
+.ncell{display:flex;gap:10px;align-items:center}
+.ncell a{color:var(--ink);font-weight:500}
+.scroll{overflow-x:auto}
+.sbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);min-width:90px}
+.sbar i{display:block;height:100%}
+.sbar .p{background:var(--pos)}.sbar .u{background:var(--neu)}.sbar .g{background:var(--neg)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0}
+.sum .box{background:var(--panel);border-radius:12px;padding:12px 14px}
+.sum .box h3{font-size:15px;margin-bottom:6px}
+.sum .box ul{margin:0;padding-left:1.1em;font-size:14.5px}
+.sum .lead{grid-column:1/-1;font-size:18px;font-weight:700;background:var(--red-soft);border-radius:12px;padding:12px 16px}
+.clist{display:grid;gap:8px}
+.cm{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:4px}
+.cm .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--mute)}
+.tag{font-size:12px;border-radius:5px;padding:0 6px;border:1px solid var(--line)}
+.tag.positive{color:var(--pos);border-color:currentColor}.tag.negative{color:var(--neg);border-color:currentColor}.tag.neutral{color:var(--neu)}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+</style>
+<section id="fn-voice" hidden>
+  <div class="sec-h"><h2>用戶聲音</h2><span class="muted">貼上筆記連結，查看互動總數、評論，再用 DeepSeek 做情緒分析</span></div>
+  <label class="muted" for="vIn">每行一篇筆記：小紅書連結、xhslink 分享連結或筆記 ID</label>
+  <textarea id="vIn" rows="4" placeholder="https://www.xiaohongshu.com/explore/6b07ae18000000002a01b11b&#10;http://xhslink.com/…"></textarea>
+  <div class="bar">
+    <label>每篇抓取評論<select id="vPages"><option value="1">約 10 條</option><option value="3" selected>約 30 條</option><option value="5">約 50 條</option><option value="10">約 100 條</option></select></label>
+    <label>評論排序<select id="vSort"><option value="like_count">點讚最多</option><option value="latest">最新</option><option value="normal">默認</option></select></label>
+    <button class="btn" id="vGo">抓取</button>
+    <button class="btn" id="vAi" disabled>情緒分析（DeepSeek）</button>
+    <button class="btn ghost" id="vCsv" disabled>下載評論 CSV</button>
+  </div>
+  <div id="vOut"><div class="empty">貼上一篇或多篇筆記後按「抓取」</div></div>
+</section>
+
+<style>
+.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.tcard{background:var(--panel);border-radius:12px;padding:14px;display:grid;gap:8px;border:2px solid transparent;cursor:pointer}
+.tcard[aria-current=true]{border-color:var(--red)}
+.tcard h3{font-size:18px}
+.tcard .row{display:flex;gap:6px;flex-wrap:wrap}
+.chart{position:relative;height:220px;margin:8px 0 4px}
+.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.chart .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.mini{display:grid;gap:8px}
+.mini a{display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:8px}
+.mini .tt{font-weight:500;font-size:14.5px;line-height:1.35}
+.new{color:#fff;background:var(--red);font-size:11.5px;border-radius:4px;padding:0 5px;margin-left:4px}
+.up{color:var(--pos)}.down{color:var(--neg)}
+</style>
+<section id="fn-topic" hidden>
+  <div class="sec-h"><h2>話題追蹤</h2><span class="muted">按關鍵詞追蹤品牌或節日話題，每次「更新」存一個快照並與上次比較；程式開著時每 24 小時自動更新</span></div>
+  <div class="bar">
+    <label>話題 / 品牌<input id="pName" placeholder="例如 圣诞礼物、香奈儿" size="20"></label>
+    <label>限定類目（熱門數據用，可選）<select id="pCat"><option value="">全站</option></select></label>
+    <button class="btn" id="pAdd">開始追蹤</button>
+  </div>
+  <div class="tlist" id="pList"><div class="muted">載入中…</div></div>
+  <div id="pDetail"></div>
+</section>
+
+</main>
+
+<script>
+{
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => (/^(https?:\/\/|\/api\/img\?)/.test(String(u || "")) ? String(u) : "");
+const big = (n) => n == null ? "–" : n >= 1e8 ? (n / 1e8).toFixed(1) + "億" : n >= 1e4 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + "萬" : String(n);
+const pct = (x, d = 1) => x == null ? "–" : (x * 100).toFixed(d) + "%";
+const CATS = ["香水", "護膚", "珠寶", "首飾", "手錶", "彩妝", "唇妝", "眼妝"];
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("radar:" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("radar:" + k, JSON.stringify(v)); } catch {} } };
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
+function csv(name, rows, cols) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const text = "﻿" + [cols.map((c) => q(c[1])).join(","), ...rows.map((r) => cols.map((c) => q(typeof c[0] === "function" ? c[0](r) : r[c[0]])).join(","))].join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const cover = (u) => safeUrl(u) ? `style="background-image:url('${esc(safeUrl(u))}')"` : "";
+
+// ---------- tabs ----------
+function openFn(fn) {
+  $$(".fn button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.fn === fn)));
+  $$("main > section").forEach((s) => (s.hidden = s.id !== "fn-" + fn));
+  if (location.hash !== "#" + fn) history.replaceState(null, "", "#" + fn);
+  if (fn === "topic") loadTopics();
+}
+$$(".fn button").forEach((b) => b.addEventListener("click", () => openFn(b.dataset.fn)));
+fetch("/api/health").then((r) => r.json()).then((h) => { $("#status").textContent = `${h.rapidapi ? "RapidAPI ✓" : "RapidAPI ✗"} · ${h.deepseek ? "DeepSeek ✓" : "DeepSeek ✗"}`; }).catch(() => { $("#status").textContent = "伺服器未連線"; });
+
+// =============== 1. 趨勢 ===============
+async function loadInsp() {
+  const el = $("#insp"); el.innerHTML = `<div class="muted">載入中…</div>`;
+  try {
+    const items = await api("/api/radar/inspiration");
+    el.innerHTML = items.length ? items.map((x) => `<div class="insp"><div class="ph" ${cover(x.cover)}><span>${x.rank}</span></div><div class="t">${esc(x.title)}</div><div class="v">${esc(x.viewersText || big(x.viewers) + "人在看")}</div></div>`).join("") : `<div class="muted">暫無數據</div>`;
+  } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#inspReload").addEventListener("click", loadInsp);
+
+let tCat = store.get("tCat", "香水"), tRows = [];
+$("#cats").innerHTML = ["全站", ...CATS].map((c) => `<button class="chip" data-c="${c}" aria-pressed="${c === tCat}">${c}</button>`).join("");
+$("#cats").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; tCat = b.dataset.c; store.set("tCat", tCat); $$("#cats .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); runHot(); });
+$("#tGo").addEventListener("click", runHot);
+$("#tKw").addEventListener("keydown", (e) => { if (e.key === "Enter") runHot(); });
+
+async function runHot() {
+  const btn = $("#tGo"); busy(btn, true, "讀取中…");
+  $("#tOut").innerHTML = `<div class="muted">讀取 ${esc(tCat)} 熱門內容…</div>`;
+  try {
+    const d = await api("/api/radar/hot", { category: tCat === "全站" ? "" : tCat, days: +$("#tDays").value, sort: $("#tSort").value, pages: +$("#tPages").value, keyword: $("#tKw").value.trim() });
+    tRows = d.rows; $("#tCsv").disabled = !tRows.length;
+    if (!tRows.length) { $("#tOut").innerHTML = `<div class="empty">沒有結果，試試放寬時間範圍或清空關鍵詞</div>`; return; }
+    const sum = (f) => tRows.reduce((s, r) => s + (r[f] || 0), 0);
+    const med = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+    const sortLabel = $("#tSort").selectedOptions[0].textContent;
+    $("#tOut").innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><span class="muted">總閱讀量</span><b>${big(sum("reads"))}</b></div>
+        <div class="kpi"><span class="muted">總互動量</span><b>${big(sum("engagement"))}</b></div>
+        <div class="kpi"><span class="muted">互動率中位數</span><b>${pct(med(tRows.map((r) => r.engRate)))}</b></div>
+        <div class="kpi"><span class="muted">視頻佔比</span><b>${pct(tRows.filter((r) => r.type === "video").length / tRows.length, 0)}</b></div>
+        <div class="kpi"><span class="muted">商業合作佔比</span><b>${pct(tRows.filter((r) => r.ad).length / tRows.length, 0)}</b></div>
+      </div>
+      <p class="muted">${esc(d.category)} · 近 ${d.days} 天 · 按${esc(sortLabel)}排序 · 數字為筆記累計數據。互動 = 讚 + 藏 + 評</p>
+      <div class="grid">${tRows.map(postCard).join("")}</div>`;
+  } catch (e) { $("#tOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  busy(btn, false, "查看");
+}
+function postCard(r) {
+  return `<a class="post" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener">
+    <div class="ph" ${cover(r.cover)}><span class="rk">${r.rank}</span><span class="tg"><i>${r.type === "video" ? "視頻" : "圖文"}</i>${r.ad ? "<i>合作</i>" : ""}</span></div>
+    <div class="body"><div class="tt">${esc(r.title)}</div><div class="au">${esc(r.author)} · ${big(r.fans)}粉 · ${esc(r.published)}</div>
+    <div class="st"><span>閱讀 <b>${big(r.reads)}</b></span><span>互動率 <b>${pct(r.engRate)}</b></span><span>讚 <b>${big(r.likes)}</b></span><span>藏 <b>${big(r.saves)}</b></span><span>評 <b>${big(r.comments)}</b></span></div></div></a>`;
+}
+$("#tCsv").addEventListener("click", () => csv(`xhs_hot_${tCat}.csv`, tRows, [["rank", "排名"], ["title", "標題"], ["author", "作者"], ["fans", "粉絲"], ["type", "類型"], ["reads", "閱讀"], ["likes", "讚"], ["saves", "藏"], ["comments", "評"], ["engagement", "互動"], ["engRate", "互動率"], ["ad", "合作"], ["published", "發布"], ["url", "連結"]]));
+
+// =============== 2. 長尾詞 ===============
+let lData = null, lComp = {};
+$("#lKw").value = store.get("lKw", "");
+$("#lKw").addEventListener("keydown", (e) => { if (e.key === "Enter") runLong(); });
+$("#lGo").addEventListener("click", runLong);
+async function runLong() {
+  const kw = $("#lKw").value.trim(); if (!kw) return $("#lKw").focus();
+  store.set("lKw", kw);
+  const btn = $("#lGo"); busy(btn, true, "抓取中…"); $("#lGroups").innerHTML = "";
+  $("#lOut").innerHTML = `<div class="muted">展開「${esc(kw)}」的聯想詞…（2 層約需 30–60 秒）</div>`;
+  try { lData = await api("/api/radar/longtail", { keyword: kw, depth: +$("#lDepth").value }); lComp = {}; drawLong(); ["#lAi", "#lCsv", "#lCopy"].forEach((s) => ($(s).disabled = false)); }
+  catch (e) { $("#lOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  busy(btn, false, "抓取長尾詞");
+}
+const allKw = () => lData ? [...new Set([...lData.tree.map((n) => n.keyword), ...lData.tree.flatMap((n) => n.children)])] : [];
+function compHtml(k) {
+  const c = lComp[k]; if (!c) return "";
+  if (c.error) return `<div class="comp">${esc(c.error)}</div>`;
+  if (c.loading) return `<div class="comp">查詢中…</div>`;
+  return `<div class="comp">熱門前 ${c.sample} 篇：平均 ${big(c.avgLikes)} 讚 · ${big(c.avgSaves)} 藏 · 近 30 天 ${c.recent30d} 篇</div>`;
+}
+function drawLong() {
+  if (!lData.tree.length) { $("#lOut").innerHTML = `<div class="empty">小紅書沒有給出聯想詞，換個更常見的詞試試</div>`; return; }
+  $("#lOut").innerHTML = `<p class="muted">「${esc(lData.seed)}」共 <b>${lData.total}</b> 個長尾詞 · 用了 ${lData.calls} 次 API · 點「查競爭」看該詞下熱門筆記的平均互動（每次 1 次 API）</p>
+  <div class="lt-tree">${lData.tree.map((n) => `<div class="lt-node"><h3><span>${esc(n.keyword)}</span><button class="btn ghost sm" data-comp="${esc(n.keyword)}">查競爭</button></h3>${compHtml(n.keyword)}
+    ${n.children.length ? `<ul>${n.children.map((c) => `<li>${esc(c)} <button class="btn ghost sm" data-comp="${esc(c)}" style="min-height:24px;padding:0 8px;font-size:12px">查競爭</button>${compHtml(c)}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>`;
+}
+$("#lOut").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-comp]"); if (!b) return;
+  const k = b.dataset.comp; lComp[k] = { loading: true }; drawLong();
+  try { lComp[k] = await api("/api/radar/compete", { keyword: k }); } catch (err) { lComp[k] = { error: err.message }; }
+  drawLong();
+});
+$("#lAi").addEventListener("click", async () => {
+  const btn = $("#lAi"); busy(btn, true, "分組中…");
+  try {
+    const g = await api("/api/radar/classify", { seed: lData.seed, keywords: allKw(), lang: "zh-HK" });
+    $("#lGroups").innerHTML = `<div class="sec-h"><h2>按搜索意圖分組</h2><span class="muted">DeepSeek 分析</span></div>
+      <div class="groups">${(g.groups || []).map((x) => `<div class="group"><h3>${esc(x.intent)} · ${(x.keywords || []).length}</h3><p class="muted">${esc(x.content_idea)}</p><div class="chips">${(x.keywords || []).map((k) => `<span class="chip" style="cursor:default">${esc(k)}</span>`).join("")}</div></div>`).join("")}</div>
+      ${g.top_picks ? `<div class="sec-h"><h2>值得做的長尾詞</h2></div><ol class="picks">${g.top_picks.map((p) => `<li><b>${esc(p.keyword)}</b> — ${esc(p.why)}</li>`).join("")}</ol>` : ""}`;
+  } catch (e) { $("#lGroups").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  busy(btn, false, "AI 按意圖分組");
+});
+$("#lCsv").addEventListener("click", () => {
+  const rows = lData.tree.flatMap((n) => [{ level: 1, parent: lData.seed, keyword: n.keyword }, ...n.children.map((c) => ({ level: 2, parent: n.keyword, keyword: c }))]);
+  csv(`xhs_longtail_${lData.seed}.csv`, rows, [["level", "層"], ["parent", "上層詞"], ["keyword", "長尾詞"], [(r) => lComp[r.keyword]?.avgLikes ?? "", "熱門平均讚"], [(r) => lComp[r.keyword]?.recent30d ?? "", "近30天篇數"]]);
+});
+$("#lCopy").addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(allKw().join("\n")); e.target.textContent = "已複製 ✓"; setTimeout(() => (e.target.textContent = "複製全部"), 1500); } catch { e.target.textContent = "複製失敗"; } });
+
+// =============== 3. 用戶聲音 ===============
+let vNotes = store.get("vNotes", []), vSent = store.get("vSent", null), vFilter = "all";
+$("#vIn").value = store.get("vIn", "");
+$("#vGo").addEventListener("click", async () => {
+  const lines = [...new Set($("#vIn").value.split(/\n/).map((s) => s.trim()).filter(Boolean))].slice(0, 20);
+  if (!lines.length) return $("#vIn").focus();
+  store.set("vIn", $("#vIn").value);
+  const btn = $("#vGo"); busy(btn, true, "抓取中…"); vNotes = []; vSent = null;
+  const errors = [];
+  for (let i = 0; i < lines.length; i++) {
+    $("#vOut").innerHTML = `<div class="muted">抓取第 ${i + 1} / ${lines.length} 篇…</div>`;
+    try { vNotes.push(await api("/api/radar/voice", { input: lines[i], pages: +$("#vPages").value, sort: $("#vSort").value })); }
+    catch (e) { errors.push(`${lines[i].slice(0, 50)}：${e.message}`); }
+  }
+  store.set("vNotes", vNotes); store.set("vSent", null);
+  drawVoice(errors);
+  busy(btn, false, "抓取");
+});
+$("#vAi").addEventListener("click", async () => {
+  const btn = $("#vAi"); busy(btn, true, "分析中…（約 20–60 秒）");
+  try {
+    vSent = await api("/api/radar/sentiment", { lang: "zh-HK", notes: vNotes.map((n) => ({ noteId: n.note.noteId, title: n.note.title, comments: n.comments.map((c) => ({ id: c.id, text: c.text, likes: c.likes })) })) });
+    store.set("vSent", vSent); drawVoice();
+  } catch (e) { $("#vOut").insertAdjacentHTML("afterbegin", `<div class="err">${esc(e.message)}</div>`); }
+  busy(btn, false, "情緒分析（DeepSeek）");
+});
+function labelsFor(noteId) {
+  if (!vSent) return null;
+  // labels are in the same order as the flattened comments
+  let k = 0; const map = {};
+  for (const n of vNotes) for (const c of n.comments) { if (c.text) { const l = vSent.labels[k]; if (l) map[c.id] = l; k++; } }
+  return map;
+}
+function mix(list) {
+  const t = list.length || 1, p = list.filter((l) => l.sentiment === "positive").length, g = list.filter((l) => l.sentiment === "negative").length;
+  return { p: p / t, g: g / t, u: (t - p - g) / t, n: list.length };
+}
+const sbar = (m) => `<div class="sbar" title="正面 ${pct(m.p, 0)} · 中性 ${pct(m.u, 0)} · 負面 ${pct(m.g, 0)}"><i class="p" style="width:${m.p * 100}%"></i><i class="u" style="width:${m.u * 100}%"></i><i class="g" style="width:${m.g * 100}%"></i></div>`;
+function drawVoice(errors = []) {
+  $("#vAi").disabled = !vNotes.some((n) => n.comments.length); $("#vCsv").disabled = !vNotes.length;
+  if (!vNotes.length) { $("#vOut").innerHTML = (errors.length ? `<div class="err">${errors.map(esc).join("<br>")}</div>` : "") + `<div class="empty">貼上一篇或多篇筆記後按「抓取」</div>`; return; }
+  const L = labelsFor();
+  const tot = (f) => vNotes.reduce((s, n) => s + (n.note[f] || 0), 0);
+  const rows = vNotes.map((n) => {
+    const ls = L ? n.comments.map((c) => L[c.id]).filter(Boolean) : [];
+    return `<tr><td><div class="ncell"><div class="thumb" ${cover(n.note.cover)}></div><div><a href="${esc(safeUrl(n.note.url))}" target="_blank" rel="noopener">${esc(n.note.title)}</a><div class="muted">${esc(n.note.author)} · ${esc(n.note.published)} · ${n.note.type === "video" ? "視頻" : "圖文"}</div></div></div></td>
+      <td class="n">${big(n.note.likes)}</td><td class="n">${big(n.note.saves)}</td><td class="n">${big(n.note.comments)}</td><td class="n">${big(n.note.shares)}</td><td class="n"><b>${big(n.note.engagement)}</b></td><td class="n">${n.comments.length}</td><td>${L ? sbar(mix(ls)) : "–"}</td></tr>`;
+  }).join("");
+  const allL = L ? Object.values(L) : [];
+  const s = vSent && vSent.summary;
+  const comments = vNotes.flatMap((n) => n.comments.map((c) => ({ ...c, note: n.note.title, l: L && L[c.id] }))).filter((c) => vFilter === "all" || (c.l && c.l.sentiment === vFilter));
+  $("#vOut").innerHTML = `${errors.length ? `<div class="err">${errors.map(esc).join("<br>")}</div>` : ""}
+    <div class="kpis"><div class="kpi"><span class="muted">筆記</span><b>${vNotes.length}</b></div><div class="kpi"><span class="muted">總讚</span><b>${big(tot("likes"))}</b></div><div class="kpi"><span class="muted">總收藏</span><b>${big(tot("saves"))}</b></div><div class="kpi"><span class="muted">總評論</span><b>${big(tot("comments"))}</b></div><div class="kpi"><span class="muted">總分享</span><b>${big(tot("shares"))}</b></div><div class="kpi"><span class="muted">總互動</span><b>${big(tot("engagement"))}</b></div></div>
+    <div class="scroll"><table class="ntable"><thead><tr><th>筆記</th><th class="n">讚</th><th class="n">收藏</th><th class="n">評論</th><th class="n">分享</th><th class="n">互動</th><th class="n">已抓評論</th><th>情緒</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td>合計</td><td class="n">${big(tot("likes"))}</td><td class="n">${big(tot("saves"))}</td><td class="n">${big(tot("comments"))}</td><td class="n">${big(tot("shares"))}</td><td class="n">${big(tot("engagement"))}</td><td class="n">${vNotes.reduce((a, n) => a + n.comments.length, 0)}</td><td>${L ? sbar(mix(allL)) : ""}</td></tr></tfoot></table></div>
+    ${L ? `<div class="legend" style="margin-top:6px"><span><i style="background:var(--pos)"></i>正面 ${pct(mix(allL).p, 0)}</span><span><i style="background:var(--neu)"></i>中性 ${pct(mix(allL).u, 0)}</span><span><i style="background:var(--neg)"></i>負面 ${pct(mix(allL).g, 0)}</span></div>` : `<p class="muted">按「情緒分析」用 DeepSeek 標註每條評論並總結。</p>`}
+    ${s ? `<div class="sum"><div class="lead">${esc(s.headline)}</div>
+      <div class="box"><h3>👍 喜歡什麼</h3><ul>${(s.positives || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="box"><h3>👎 不滿 / 疑慮</h3><ul>${(s.negatives || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="box"><h3>❓ 常見問題</h3><ul>${(s.questions || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="box"><h3>🛒 購買意向</h3><p style="margin:0">${esc(s.purchase_signals)}</p></div>
+      <div class="box"><h3>✅ 建議</h3><ul>${(s.recommendations || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : ""}
+    <div class="sec-h"><h2>評論</h2>${L ? `<div class="chips">${[["all", "全部"], ["positive", "正面"], ["neutral", "中性"], ["negative", "負面"]].map(([k, t]) => `<button class="chip" data-vf="${k}" aria-pressed="${vFilter === k}">${t}</button>`).join("")}</div>` : ""}<span class="muted">${comments.length} 條</span></div>
+    <div class="clist">${comments.slice(0, 400).map((c) => `<div class="cm"><div>${esc(c.text)}</div><div class="meta">${c.l ? `<span class="tag ${esc(c.l.sentiment)}">${{ positive: "正面", neutral: "中性", negative: "負面" }[c.l.sentiment] || "中性"}</span>${c.l.topic ? `<span class="tag">${esc(c.l.topic)}</span>` : ""}` : ""}<span>♥ ${big(c.likes)}</span><span>${esc(c.user)}${c.byAuthor ? "（作者）" : ""}</span><span>${esc(c.location)}</span><span>${esc(c.date)}</span><span>· ${esc(c.note.slice(0, 18))}</span></div></div>`).join("")}</div>`;
+}
+$("#vOut").addEventListener("click", (e) => { const b = e.target.closest("[data-vf]"); if (b) { vFilter = b.dataset.vf; drawVoice(); } });
+$("#vCsv").addEventListener("click", () => {
+  const L = labelsFor() || {};
+  const rows = vNotes.flatMap((n) => n.comments.map((c) => ({ ...c, note: n.note.title, noteUrl: n.note.url, s: L[c.id]?.sentiment || "", i: L[c.id]?.intent || "", t: L[c.id]?.topic || "" })));
+  csv("xhs_comments.csv", rows, [["note", "筆記"], ["text", "評論"], ["likes", "讚"], ["replies", "回覆"], ["user", "用戶"], ["location", "地區"], ["date", "日期"], ["s", "情緒"], ["i", "意圖"], ["t", "話題"], ["noteUrl", "筆記連結"]]);
+});
+
+// =============== 4. 話題追蹤 ===============
+let topics = [], current = store.get("topic", null);
+$("#pCat").insertAdjacentHTML("beforeend", CATS.map((c) => `<option>${c}</option>`).join(""));
+$("#pAdd").addEventListener("click", async () => {
+  const name = $("#pName").value.trim(); if (!name) return $("#pName").focus();
+  const btn = $("#pAdd"); busy(btn, true, "建立中…");
+  try { const t = await api("/api/radar/topics", { name, category: $("#pCat").value }); $("#pName").value = ""; current = t.id; store.set("topic", current); await loadTopics(); await snap(t.id); }
+  catch (e) { alertBox(e.message); }
+  busy(btn, false, "開始追蹤");
+});
+const alertBox = (m) => $("#pDetail").insertAdjacentHTML("afterbegin", `<div class="err">${esc(m)}</div>`);
+async function loadTopics() {
+  try { topics = await api("/api/radar/topics"); } catch (e) { $("#pList").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  $("#pList").innerHTML = topics.length ? topics.map((t) => `<div class="tcard" data-id="${esc(t.id)}" aria-current="${t.id === current}">
+    <h3>${esc(t.name)}</h3><div class="muted">${t.category ? esc(t.category) + " · " : ""}${t.snapshots} 個快照 · ${t.last ? "上次 " + new Date(t.last).toLocaleString("zh-HK", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "未更新"}</div>
+    ${t.lastMetrics ? `<div class="muted">熱門閱讀 <b>${big(t.lastMetrics.hotReads)}</b> · 24 小時新帖 <b>${t.lastMetrics.newPosts24h}</b></div>` : ""}
+    <div class="row"><button class="btn sm" data-snap="${esc(t.id)}">更新</button><button class="btn ghost sm" data-del="${esc(t.id)}">刪除</button></div></div>`).join("")
+    : `<div class="empty" style="grid-column:1/-1">還沒有追蹤話題。輸入例如「圣诞礼物」開始</div>`;
+  if (current && topics.some((t) => t.id === current)) showTopic(current); else $("#pDetail").innerHTML = "";
+}
+$("#pList").addEventListener("click", async (e) => {
+  const s = e.target.closest("[data-snap]"), d = e.target.closest("[data-del]"), c = e.target.closest(".tcard");
+  if (s) { e.stopPropagation(); return snap(s.dataset.snap, s); }
+  if (d) { e.stopPropagation(); if (d.dataset.armed) { await api("/api/radar/topic/delete", { id: d.dataset.del }); if (current === d.dataset.del) current = null; return loadTopics(); } d.dataset.armed = 1; d.textContent = "確定刪除？"; return; }
+  if (c) { current = c.dataset.id; store.set("topic", current); $$(".tcard").forEach((x) => x.setAttribute("aria-current", String(x === c))); showTopic(current); }
+});
+async function snap(id, btn) {
+  if (btn) busy(btn, true, "更新中…");
+  try { await api("/api/radar/topic/snapshot", { id }); current = id; store.set("topic", id); await loadTopics(); }
+  catch (e) { alertBox(e.message); if (btn) busy(btn, false, "更新"); }
+}
+async function showTopic(id) {
+  let t; try { t = await api("/api/radar/topic/get", { id }); } catch (e) { return alertBox(e.message); }
+  const S = t.snapshots;
+  if (!S.length) { $("#pDetail").innerHTML = `<div class="empty">${esc(t.name)} 還沒有快照，按「更新」抓取第一次</div>`; return; }
+  const cur = S[S.length - 1], prev = S[S.length - 2];
+  const m = cur.metrics, pm = prev && prev.metrics;
+  const delta = (a, b, fmt = big) => b == null || a == null ? "" : `<span class="${a >= b ? "up" : "down"}">${a >= b ? "▲" : "▼"} ${fmt(Math.abs(a - b))}</span>`;
+  const prevIds = new Set(prev ? [...prev.hot, ...prev.popular, ...prev.latest].map((r) => r.noteId) : []);
+  const prevEng = {}; if (prev) for (const r of [...prev.popular, ...prev.hot, ...prev.latest]) prevEng[r.noteId] = Math.max(prevEng[r.noteId] || 0, r.engagement);
+  const mini = (list, showGrowth) => list.map((r) => {
+    const g = showGrowth && prevEng[r.noteId] != null ? r.engagement - prevEng[r.noteId] : null;
+    return `<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener"><div class="thumb" ${cover(r.cover)}></div><div><div class="tt">${esc(r.title)}${prev && !prevIds.has(r.noteId) ? '<span class="new">新</span>' : ""}</div>
+      <div class="muted">${esc(r.author)} · ${esc(r.published)} · ${r.reads ? "閱讀 " + big(r.reads) + " · " : ""}互動 ${big(r.engagement)}${g ? ` <span class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "+" : ""}${big(g)}</span>` : ""}</div></div></a>`;
+  }).join("") || `<div class="muted">這次沒有數據</div>`;
+  $("#pDetail").innerHTML = `
+    <div class="sec-h"><h2>${esc(t.name)}</h2><span class="muted">最新快照 ${new Date(cur.at).toLocaleString("zh-HK")}${prev ? ` · 對比 ${new Date(prev.at).toLocaleString("zh-HK")}` : " · 第一個快照，下次更新後顯示變化"}</span></div>
+    ${cur.errors && cur.errors.length ? `<div class="err">部分數據抓取失敗：${cur.errors.map(esc).join("；")}</div>` : ""}
+    <div class="kpis">
+      <div class="kpi"><span class="muted">近 7 天熱門筆記閱讀</span><b>${big(m.hotReads)}</b>${delta(m.hotReads, pm && pm.hotReads)}</div>
+      <div class="kpi"><span class="muted">熱門筆記互動</span><b>${big(m.hotEngagement)}</b>${delta(m.hotEngagement, pm && pm.hotEngagement)}</div>
+      <div class="kpi"><span class="muted">過去 24 小時新帖</span><b>${m.newPosts24h}</b>${delta(m.newPosts24h, pm && pm.newPosts24h, String)}</div>
+      <div class="kpi"><span class="muted">發帖速度（篇/天）</span><b>${m.postsPerDay ?? "–"}</b></div>
+      <div class="kpi"><span class="muted">本週最熱筆記視頻佔比</span><b>${pct(m.videoShare, 0)}</b></div>
+    </div>
+    ${S.length > 1 ? `<div class="legend"><span><i style="background:var(--red)"></i>熱門筆記閱讀</span><span><i style="background:var(--ink)"></i>24 小時新帖</span></div><div class="chart" id="pChart"><svg role="img" aria-label="${esc(t.name)} 各快照的熱門閱讀與新帖數"></svg><div class="tip"></div></div>` : ""}
+    <div class="cols">
+      <div><div class="sec-h"><h2 style="font-size:18px">熱門筆記（蒲公英，近 7 天）</h2></div><div class="mini">${mini(cur.hot, true)}</div></div>
+      <div><div class="sec-h"><h2 style="font-size:18px">本週最熱</h2><span class="muted">搜索 · 按熱度</span></div><div class="mini">${mini(cur.popular, true)}</div></div>
+      <div><div class="sec-h"><h2 style="font-size:18px">最新發布</h2><span class="muted">搜索 · 按時間</span></div><div class="mini">${mini(cur.latest, false)}</div></div>
+    </div>
+    <p class="muted">「新」= 上次快照沒有出現的筆記；綠／紅數字 = 互動量相對上次的變化。小紅書話題列表接口目前不穩定，所以這裡用關鍵詞追蹤話題。</p>`;
+  if (S.length > 1) drawChart(S);
+}
+function drawChart(S) {
+  const box = $("#pChart"), svg = box.querySelector("svg"), tip = box.querySelector(".tip");
+  const draw = () => {
+    const W = box.clientWidth, H = box.clientHeight, m = { l: 54, r: 40, t: 18, b: 24 };
+    const xs = (i) => m.l + (S.length === 1 ? 0 : i * (W - m.l - m.r) / (S.length - 1));
+    const maxA = Math.max(1, ...S.map((s) => s.metrics.hotReads)), maxB = Math.max(1, ...S.map((s) => s.metrics.newPosts24h));
+    const ya = (v) => H - m.b - v / maxA * (H - m.t - m.b), yb = (v) => H - m.b - v / maxB * (H - m.t - m.b);
+    const line = (f, y) => S.map((s, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${y(f(s)).toFixed(1)}`).join("");
+    const lbl = (s) => new Date(s.at).toLocaleDateString("zh-HK", { month: "numeric", day: "numeric" });
+    const ticks = W < 520 ? [0, S.length - 1] : S.map((_, i) => i).filter((i) => S.length <= 8 || i % Math.ceil(S.length / 8) === 0 || i === S.length - 1);
+    svg.innerHTML = `<g stroke="var(--line)">${[0, .5, 1].map((f) => `<line x1="${m.l}" x2="${W - m.r}" y1="${ya(maxA * f)}" y2="${ya(maxA * f)}"/>`).join("")}</g>
+      <g fill="var(--mute)" font-size="12">${[0, .5, 1].map((f) => `<text x="${m.l - 6}" y="${ya(maxA * f) + 4}" text-anchor="end">${big(Math.round(maxA * f))}</text><text x="${W - m.r + 6}" y="${yb(maxB * f) + 4}">${Math.round(maxB * f)}</text>`).join("")}
+      ${ticks.map((i) => `<text x="${xs(i)}" y="${H - 6}" text-anchor="middle">${lbl(S[i])}</text>`).join("")}</g>
+      <path d="${line((s) => s.metrics.hotReads, ya)}" fill="none" stroke="var(--red)" stroke-width="2.5"/>
+      <path d="${line((s) => s.metrics.newPosts24h, yb)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>
+      ${S.map((s, i) => `<circle cx="${xs(i)}" cy="${ya(s.metrics.hotReads)}" r="4" fill="var(--red)"/><circle cx="${xs(i)}" cy="${yb(s.metrics.newPosts24h)}" r="3.5" fill="var(--ink)"/><rect x="${xs(i) - 14}" y="0" width="28" height="${H}" fill="transparent" data-i="${i}"/>`).join("")}`;
+    svg.onmousemove = (e) => {
+      const r = e.target.closest("rect[data-i]"); if (!r) { tip.style.display = "none"; return; }
+      const s = S[+r.dataset.i]; tip.style.display = "block";
+      tip.textContent = `${new Date(s.at).toLocaleString("zh-HK")} · 熱門閱讀 ${big(s.metrics.hotReads)} · 24h 新帖 ${s.metrics.newPosts24h}`;
+      const x = Math.min(Math.max(0, xs(+r.dataset.i) - tip.offsetWidth / 2), W - tip.offsetWidth); tip.style.left = x + "px"; tip.style.top = "4px";
+    };
+    svg.onmouseleave = () => (tip.style.display = "none");
+  };
+  draw(); new ResizeObserver(draw).observe(box);
+}
+
+// ---------- start ----------
+const FNS = ["trend", "longtail", "voice", "topic"];
+const fromHash = () => (FNS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "trend");
+openFn(fromHash());
+loadInsp(); runHot();
+if (vNotes.length) drawVoice();
+window.addEventListener("hashchange", () => openFn(fromHash()));
+}
+</script>
+</body>
+</html>

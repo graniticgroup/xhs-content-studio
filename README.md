@@ -1,0 +1,77 @@
+# XHS KOL Content Studio + 市場雷達
+
+The app has two pages:
+- **KOL 內容工作室** (`/`): brief + KOL list → KOL-style content drafts (below)
+- **市場雷達** (`/radar`): four tools for brand marketers:
+  1. **趨勢**: 全站靈感熱點 with covers, plus each category's hot posts (香水、護膚、珠寶、首飾、手錶、彩妝、唇妝、眼妝 or 全站), by 閱讀量 / 互動量 / 曝光 / 收藏 / 互動率, over 3/7/14/30 days, with optional keyword filter and CSV export
+  2. **長尾詞**: enter one keyword → Xiaohongshu search suggestions, 1 or 2 layers deep; "查競爭" checks the hot posts for any word; DeepSeek groups words by intent; CSV / copy
+  3. **用戶聲音**: paste note links → likes/saves/comments/shares per note and in total, plus the comments; DeepSeek labels each comment 正面/中性/負面 with a topic and writes a summary (likes, complaints, questions, purchase signals, recommendations); comments CSV
+  4. **話題追蹤**: track a brand or seasonal topic (e.g. 圣诞礼物) by keyword; every "更新" saves a snapshot (hot posts with reads, newest posts, this week's most popular) and shows what's new and what grew since last time, with a trend chart. While the app is running it snapshots each topic every 24 hours (set `TOPIC_SNAPSHOT_HOURS=0` to turn off). Snapshots are saved in `data/topics.json`.
+
+API cost (RapidAPI calls): 趨勢 1 per 10 posts + 1 for 熱點; 長尾詞 1 (1 layer) or ~16 (2 layers), +1 per 查競爭; 用戶聲音 1 + 1 per 10 comments per note; 話題追蹤 3 per snapshot. Repeated identical lookups within 30 minutes are served from memory (`CACHE_MINUTES`).
+Note: Xiaohongshu's topic-list endpoint was failing ("COLLECT FAILED") when this was built, so topics are tracked by keyword instead.
+
+---
+
+## KOL 內容工作室
+
+Enter a campaign brief and a list of Xiaohongshu KOLs. For each KOL the app:
+
+1. Pulls their **latest 3 posts** (pinned posts skipped) and profile through the Xiaohongshu All API on RapidAPI
+2. Has DeepSeek **study their style**: persona, tone, title formula, hooks, visual and caption habits, audience
+3. Has DeepSeek write a **custom draft in that KOL's voice**: content direction, 3 title options, cover idea, a **video script** (scene by scene with shots, voiceover and on-screen text) or a **photo-feed shooting guideline** (image by image), caption, hashtags, shooting do's, a brief checklist and risk notes
+
+You can rewrite any draft with a revision note, switch a KOL between video and photo feed, and copy or download everything as Markdown.
+
+## Run it on your Mac
+
+You need Node.js 18 or newer (`node -v`). There's nothing to install: the app has no dependencies.
+
+```bash
+cd xhs-kol-studio
+npm run setup     # asks for your RapidAPI key and DeepSeek key (hidden), saves them to .env
+npm start         # then open http://localhost:3000
+```
+
+- **RapidAPI key:** RapidAPI → Xiaohongshu All API → any endpoint → `X-RapidAPI-Key`
+- **DeepSeek key:** https://platform.deepseek.com → API keys (the account needs balance)
+
+## KOL list formats (one per line)
+
+- Profile link: `https://www.xiaohongshu.com/user/profile/5f3a1363000000000101f715`
+- User ID: `5f3a1363000000000101f715`
+- Share link: `http://xhslink.com/...`
+- A note link by the KOL: `https://www.xiaohongshu.com/explore/<noteId>`
+- Nickname or 小红书号. This uses search and picks the exact match, otherwise the top result. The card warns you if the match wasn't exact.
+
+## Settings (.env)
+
+| Key | Default | |
+|---|---|---|
+| `RAPIDAPI_KEY` | | required |
+| `DEEPSEEK_API_KEY` | | required |
+| `DEEPSEEK_MODEL` | `deepseek-chat` | use `deepseek-reasoner` for slower, more careful output |
+| `POSTS_PER_KOL` | `3` | how many recent posts to study |
+| `PORT` | `3000` | |
+| `APP_PASSWORD` | | if set, the site asks for this password (set it before putting the app online) |
+
+## Cost per KOL
+
+About 3 RapidAPI calls (profile, post list, plus 1 if you enter a name or share link) and 2 DeepSeek calls. "Rewrite draft" costs 1 DeepSeek call. "Re-run all" repeats everything.
+
+## Limits to know
+
+- **What they say in videos:** the app reads Xiaohongshu's own auto-generated subtitles for each video (no extra API cost) and shows them under "What they say" in the Latest posts tab. DeepSeek uses them for the KOL's hooks, catchphrases, video structure and voiceover style. Videos with no talking (music only) have no subtitles, and speech recognition sometimes gets a word wrong.
+- **What videos and photos look like:** the app can't see footage or images. Visual style is inferred from text and marked as an inference in the Style tab.
+- The Xiaohongshu API sometimes returns "COLLECT FAILED". The server retries automatically; if a KOL still fails, press **Re-run all** on that card.
+- Results are saved in your browser (localStorage). Clearing browser data removes them, so download the .md for anything you want to keep.
+
+## Putting it online (optional)
+
+Any Node host works, for example Render, Railway or a VPS. Upload this folder, set the start command to `node server.js`, and add `RAPIDAPI_KEY`, `DEEPSEEK_API_KEY` and **`APP_PASSWORD`** as environment variables. Without a password, anyone with the link could use up your API credits.
+
+## Files
+
+- `server.js`: the server. It keeps the keys, calls RapidAPI and DeepSeek, and holds the prompts (edit `styleMessages` and `draftMessages` to change what DeepSeek produces).
+- `public/index.html`: the whole web interface.
+- `setup.js`: saves your keys to `.env`.
