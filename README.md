@@ -66,9 +66,14 @@ About 3 RapidAPI calls (profile, post list, plus 1 if you enter a name or share 
 - The Xiaohongshu API sometimes returns "COLLECT FAILED". The server retries automatically; if a KOL still fails, press **Re-run all** on that card.
 - Results are saved in your browser (localStorage). Clearing browser data removes them, so download the .md for anything you want to keep.
 
-## Putting it online (optional)
+## Putting it online (Railway)
 
-Any Node host works, for example Render, Railway or a VPS. Upload this folder, set the start command to `node server.js`, and add `RAPIDAPI_KEY`, `DEEPSEEK_API_KEY` and **`APP_PASSWORD`** as environment variables. Without a password, anyone with the link could use up your API credits.
+1. On railway.com: **New Project → Deploy from GitHub repo** → pick this repository. Railway reads `railway.json` and runs `node server.js`.
+2. **Variables**: add `RAPIDAPI_KEY`, `DEEPSEEK_API_KEY` and **`APP_PASSWORD`** (required: without it anyone with the link can use up your API credits). Optional: `DEEPSEEK_MODEL`, `TOPIC_SNAPSHOT_HOURS`, `CACHE_MINUTES`.
+3. **Volume** (keeps 話題追蹤 snapshots across redeploys): add a volume mounted at `/data` and set the variable `DATA_DIR=/data`.
+4. **Settings → Networking → Generate Domain** for a public `*.up.railway.app` link. The browser asks for the password; the user name can be anything.
+
+`/api/health` is left open for Railway's health check; it only says whether keys are set. Every push to `main` redeploys automatically.
 
 ## Files
 

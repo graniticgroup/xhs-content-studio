@@ -349,7 +349,8 @@ const RADAR_ROUTES = [
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (!authorized(req)) {
+    // /api/health stays open for the host's health check; it reveals only whether keys are set.
+    if (!authorized(req) && new URL(req.url, "http://x").pathname !== "/api/health") {
       res.writeHead(401, { "www-authenticate": 'Basic realm="XHS KOL Studio"' });
       return res.end("Password required");
     }

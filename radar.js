@@ -210,7 +210,8 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
   }
 
   // ---------- 4. Topic tracking ----------
-  const DATA_DIR = path.join(__dirname, "data");
+  // On Railway, mount a volume and set DATA_DIR to its path so snapshots survive redeploys.
+  const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
   const FILE = path.join(DATA_DIR, "topics.json");
   const load = () => { try { return JSON.parse(fs.readFileSync(FILE, "utf8")); } catch { return { topics: [] }; } };
   const save = (db) => { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE + ".tmp", JSON.stringify(db)); fs.renameSync(FILE + ".tmp", FILE); };
