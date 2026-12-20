@@ -301,6 +301,16 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
     return list;
   }
 
+  function sniffImage(b) {
+    if (b.length < 12) return "";
+    if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+    if (b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+    if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    if (b.toString("ascii", 0, 3) === "GIF") return "image/gif";
+    if (b.toString("ascii", 4, 8) === "ftyp") return /avif|avis/.test(b.toString("ascii", 8, 12)) ? "image/avif" : "image/heic";
+    return "";
+  }
+
   async function fetchImage(u) {
     const tries = [];
     for (const cand of imgCandidates(u)) for (const referer of ["https://www.xiaohongshu.com/", null]) tries.push([cand, referer]);
@@ -310,9 +320,14 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
         const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", accept: "image/avif,image/webp,image/jpeg,image/*;q=0.8" };
         if (referer) headers.referer = referer;
         const r = await fetch(cand, { headers, signal: AbortSignal.timeout(10000) });
-        const type = r.headers.get("content-type") || "";
-        if (r.ok && /^image\//.test(type)) return { type, buf: Buffer.from(await r.arrayBuffer()) };
-        last = `${r.status} ${type}`;
+        const header = r.headers.get("content-type") || "";
+        if (r.ok) {
+          // The CDN labels some covers "application/octet-stream", so trust the file's own bytes.
+          const buf = Buffer.from(await r.arrayBuffer());
+          const type = /^image\//.test(header) ? header : sniffImage(buf);
+          if (type && buf.length) return { type, buf };
+        }
+        last = `${r.status} ${header}`;
       } catch (e) { last = e.name === "TimeoutError" ? "timeout" : e.message; }
     }
     throw new HttpError(502, "image failed: " + last);
