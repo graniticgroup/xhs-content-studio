@@ -73,6 +73,9 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
 <style>
 .strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
 .insp{flex:0 0 170px;scroll-snap-align:start;background:var(--panel);border-radius:12px;overflow:hidden}
+.noimg{background-image:linear-gradient(135deg,#f3e9e4,#e9e4f0)!important}
+.noimg::after{content:"小紅書";position:absolute;inset:0;display:grid;place-items:center;color:#b9aeb0;font-weight:800;font-size:12px;letter-spacing:1px}
+.thumb.noimg{position:relative}.thumb.noimg::after{font-size:9px}
 .insp .ph{aspect-ratio:3/4;background:var(--line) center/cover no-repeat;position:relative}
 .insp .ph span{position:absolute;left:8px;top:8px;background:var(--red);color:#fff;font-weight:900;border-radius:6px;padding:0 7px;font-size:13px}
 .insp div.t{padding:8px 10px 10px;font-size:14px;font-weight:500;line-height:1.35}
@@ -225,7 +228,29 @@ function csv(name, rows, cols) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-const cover = (u) => safeUrl(u) ? `style="background-image:url('${esc(safeUrl(u))}')"` : "";
+// Covers load through the server's image proxy. Each one is preloaded; a failed one is retried
+// twice, then shows a plain placeholder instead of an empty grey box.
+const cover = (u) => safeUrl(u) ? `data-bg="${esc(safeUrl(u))}"` : `data-nobg="1"`;
+function loadCover(el, tries = 0) {
+  const src = el.dataset.bg; if (!src) return;
+  const im = new Image();
+  im.onload = () => { el.style.backgroundImage = `url("${im.src}")`; el.classList.remove("noimg"); };
+  im.onerror = () => {
+    if (tries < 2) setTimeout(() => loadCover(el, tries + 1), 1200 * (tries + 1));
+    else el.classList.add("noimg");
+  };
+  im.src = tries ? src + (src.includes("?") ? "&" : "?") + "retry=" + tries : src;
+}
+new MutationObserver((muts) => {
+  for (const m of muts) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    const els = n.matches?.("[data-bg]") ? [n] : [];
+    els.push(...n.querySelectorAll("[data-bg]"));
+    els.forEach((el) => { if (!el.dataset.bgDone) { el.dataset.bgDone = "1"; loadCover(el); } });
+    if (n.matches?.("[data-nobg]")) n.classList.add("noimg");
+    n.querySelectorAll?.("[data-nobg]").forEach((el) => el.classList.add("noimg"));
+  }
+}).observe(document.body, { childList: true, subtree: true });
 
 // ---------- tabs ----------
 function openFn(fn) {

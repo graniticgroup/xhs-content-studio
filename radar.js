@@ -285,16 +285,56 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
 
   // ---------- image proxy (XHS CDNs only) ----------
   const IMG_HOSTS = /(^|\.)(xhscdn\.com|xiaohongshu\.com|rednotecdn\.com|qlogo\.cn)$/i;
+  // Covers are shrunk to 540px (the dashboard never shows them bigger), tried over https then http,
+  // retried once, and kept in a small memory cache so repeat views don't hit the CDN again.
+  const imgCache = new Map(); let imgCacheBytes = 0;
+  const IMG_CACHE_MAX = 80 * 1024 * 1024, IMG_TTL = 6 * 3600 * 1000;
+  let imgActive = 0; const imgQueue = [];
+  const imgSlot = () => new Promise((ok) => { if (imgActive < 8) { imgActive++; ok(); } else imgQueue.push(ok); });
+  const imgFree = () => { const next = imgQueue.shift(); if (next) next(); else imgActive--; };
+
+  function imgCandidates(url) {
+    const shrink = (x) => x.replace(/imageView2\/2\/w\/\d+/, "imageView2/2/w/540");
+    const base = shrink(url.href.replace(/^https?:/, ""));
+    const list = ["https:" + base, "http:" + base];
+    if (url.href !== list[0] && url.href !== list[1]) list.push(url.href);
+    return list;
+  }
+
+  async function fetchImage(u) {
+    const tries = [];
+    for (const cand of imgCandidates(u)) for (const referer of ["https://www.xiaohongshu.com/", null]) tries.push([cand, referer]);
+    let last = "no response";
+    for (const [cand, referer] of tries) {
+      try {
+        const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", accept: "image/avif,image/webp,image/jpeg,image/*;q=0.8" };
+        if (referer) headers.referer = referer;
+        const r = await fetch(cand, { headers, signal: AbortSignal.timeout(10000) });
+        const type = r.headers.get("content-type") || "";
+        if (r.ok && /^image\//.test(type)) return { type, buf: Buffer.from(await r.arrayBuffer()) };
+        last = `${r.status} ${type}`;
+      } catch (e) { last = e.name === "TimeoutError" ? "timeout" : e.message; }
+    }
+    throw new HttpError(502, "image failed: " + last);
+  }
+
   async function proxyImage(u, res) {
     let url;
     try { url = new URL(u); } catch { throw new HttpError(400, "bad url"); }
     if (!/^https?:$/.test(url.protocol) || !IMG_HOSTS.test(url.hostname)) throw new HttpError(400, "host not allowed");
-    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0", referer: "https://www.xiaohongshu.com/" }, signal: AbortSignal.timeout(15000) });
-    if (!r.ok) throw new HttpError(502, `image ${r.status}`);
-    const type = r.headers.get("content-type") || "image/jpeg";
-    if (!/^image\//.test(type)) throw new HttpError(502, "not an image");
-    res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=86400" });
-    res.end(Buffer.from(await r.arrayBuffer()));
+    const key = url.href.replace(/^https?:/, "");
+    let hit = imgCache.get(key);
+    if (hit && Date.now() - hit.at > IMG_TTL) { imgCache.delete(key); imgCacheBytes -= hit.buf.length; hit = null; }
+    if (!hit) {
+      await imgSlot();
+      try { hit = imgCache.get(key) || { ...(await fetchImage(url)), at: Date.now() }; } finally { imgFree(); }
+      if (!imgCache.has(key)) {
+        imgCache.set(key, hit); imgCacheBytes += hit.buf.length;
+        for (const [k, v] of imgCache) { if (imgCacheBytes <= IMG_CACHE_MAX) break; imgCache.delete(k); imgCacheBytes -= v.buf.length; }
+      }
+    } else { imgCache.delete(key); imgCache.set(key, hit); }
+    res.writeHead(200, { "content-type": hit.type, "cache-control": "private, max-age=86400" });
+    res.end(hit.buf);
   }
 
   return { CATEGORIES, inspiration, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
