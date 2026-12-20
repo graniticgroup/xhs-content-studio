@@ -83,7 +83,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
   const ERRORS = { notallowed: "這個 Google 帳戶還未獲批准使用。請聯絡管理員加入你的電郵。", state: "登入逾時或連結無效，請再試一次。", google: "Google 登入失敗，請再試一次。", unverified: "這個 Google 帳戶的電郵未經驗證。" };
   const loginPage = (err, email) => shell("登入", `<div class="card"><h2 style="margin:0 0 6px">登入</h2><p class="muted">只限已獲批准的 Google 帳戶。</p>
     ${err ? `<div class="err">${esc(ERRORS[err] || "登入失敗")}${email ? `<br><span class="muted">${esc(email)}</span>` : ""}</div>` : ""}
-    <a class="btn" href="/auth/google">${G}使用 Google 登入</a></div>`);
+    <a class="btn" href="/auth/google">${G}使用 Google 登入</a><p class="muted" style="margin:14px 0 0;font-size:12px"><a href="/privacy">私隱政策</a> · <a href="/terms">服務條款</a></p></div>`);
 
   function adminPage(user, msg) {
     const list = loadList();
@@ -97,6 +97,20 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
       <div class="row"><a class="btn" href="/radar">← 返回市場雷達</a><a class="btn" href="/">KOL 內容工作室</a><a class="btn" href="/auth/logout">登出 ${esc(user.email)}</a></div></div>`);
   }
 
+  function policyPage(terms) {
+    const body = terms
+      ? `<h1>服務條款 Terms of Use</h1>
+<p>XHS 內容工作室是 Granitic Group 的內部工具，只供獲批准的使用者用於品牌市場推廣工作。</p>
+<p>XHS Content Studio is an internal tool of Granitic Group, for approved users doing brand marketing work only. Access can be removed at any time. Data shown comes from third-party sources and AI analysis, is provided as-is, and should be checked before use.</p>`
+      : `<h1>私隱政策 Privacy Policy</h1>
+<p>使用 Google 登入時，本工具只會取得你的電郵地址、名稱及頭像，用作確認你是否獲准使用，並在頁面上顯示登入身份。</p>
+<p>When you sign in with Google, this tool receives only your email address, name and profile picture. They are used solely to check that your email is on the approved list and to show who is signed in. Sign-in is kept in a cookie on your browser for up to ${SESSION_DAYS} days. Approved emails are stored on the app's server. We do not sell, share or use this data for advertising, and we do not access any other Google data.</p>
+<p>Contact: ${esc(ADMINS[0] || "the administrator")}</p>`;
+    return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XHS 內容工作室</title>
+<style>body{font:15px/1.7 system-ui,-apple-system,"PingFang TC",sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#222}h1{font-size:22px}</style>
+<body>${body}<p><a href="/login">登入 Sign in</a> · <a href="/privacy">私隱政策</a> · <a href="/terms">服務條款</a></p></body></html>`;
+  }
+
   async function readForm(req) {
     let s = ""; for await (const c of req) { s += c; if (s.length > 1e4) break; }
     return Object.fromEntries(new URLSearchParams(s));
@@ -106,6 +120,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
   async function handle(req, res, url) {
     const p = url.pathname;
     if (p === "/api/health") return { pass: true };
+    if (p === "/privacy" || p === "/terms") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(policyPage(p === "/terms")); return { handled: true }; }
 
     if (mode === "open") return { pass: true };
     if (mode === "password") {
