@@ -13,7 +13,6 @@ const RAPID_BASE = process.env.RAPIDAPI_BASE || `https://${RAPID_HOST}/api/xiaoh
 const DS_KEY = process.env.DEEPSEEK_API_KEY || "";
 const DS_BASE = process.env.DEEPSEEK_BASE || "https://api.deepseek.com";
 const DS_MODEL = process.env.DEEPSEEK_MODEL || "deepseek-chat";
-const APP_PASSWORD = process.env.APP_PASSWORD || ""; // optional: protects the site when deployed online
 const POSTS_PER_KOL = Number(process.env.POSTS_PER_KOL || 3);
 
 function loadEnv(file) {
@@ -319,17 +318,11 @@ async function readJson(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { throw new HttpError(400, "Bad JSON"); }
 }
 
-function authorized(req) {
-  if (!APP_PASSWORD) return true;
-  const h = req.headers.authorization || "";
-  if (!h.startsWith("Basic ")) return false;
-  const pass = Buffer.from(h.slice(6), "base64").toString().split(":").slice(1).join(":");
-  return pass === APP_PASSWORD;
-}
-
 const INDEX = path.join(__dirname, "public", "index.html");
 const RADAR_HTML = path.join(__dirname, "public", "radar.html");
 const radar = require("./radar")({ rapid, deepseek, HttpError, LANG });
+const auth = require("./auth")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data") });
+const page = (file, user) => fs.readFileSync(file, "utf8").replace("</body>", auth.userBar(user) + "</body>");
 
 // 市場雷達 routes: [method, path, handler(body, url)]
 const RADAR_ROUTES = [
@@ -349,17 +342,15 @@ const RADAR_ROUTES = [
 
 const server = http.createServer(async (req, res) => {
   try {
-    // /api/health stays open for the host's health check; it reveals only whether keys are set.
-    if (!authorized(req) && new URL(req.url, "http://x").pathname !== "/api/health") {
-      res.writeHead(401, { "www-authenticate": 'Basic realm="XHS KOL Studio"' });
-      return res.end("Password required");
-    }
     const url = new URL(req.url, "http://x");
+    // Sign-in gate (Google, password or open — see auth.js). /api/health stays open for the host's health check.
+    const gate = await auth.handle(req, res, url);
+    if (gate.handled) return;
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-      return send(res, 200, fs.readFileSync(INDEX), "text/html; charset=utf-8");
+      return send(res, 200, page(INDEX, gate.user), "text/html; charset=utf-8");
     }
     if (req.method === "GET" && (url.pathname === "/radar" || url.pathname === "/radar.html")) {
-      return send(res, 200, fs.readFileSync(RADAR_HTML), "text/html; charset=utf-8");
+      return send(res, 200, page(RADAR_HTML, gate.user), "text/html; charset=utf-8");
     }
     if (req.method === "GET" && url.pathname === "/api/img") {
       return await radar.proxyImage(url.searchParams.get("u") || "", res);

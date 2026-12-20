@@ -66,12 +66,30 @@ About 3 RapidAPI calls (profile, post list, plus 1 if you enter a name or share 
 - The Xiaohongshu API sometimes returns "COLLECT FAILED". The server retries automatically; if a KOL still fails, press **Re-run all** on that card.
 - Results are saved in your browser (localStorage). Clearing browser data removes them, so download the .md for anything you want to keep.
 
+## Sign-in
+
+Three modes, picked automatically from the environment variables:
+
+| Set | Sign-in |
+|---|---|
+| `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` | **Google login**, approved emails only |
+| only `APP_PASSWORD` | one shared password (browser prompt) |
+| neither | open (fine on your own computer) |
+
+**Google login setup**
+1. Google Cloud Console → **APIs & Services → OAuth consent screen**: user type *External*, app name, your support email; scopes `openid`, `email`, `profile` only. Then **Publish app** (these basic scopes need no Google review). While it stays in *Testing*, only the test users you list there can sign in.
+2. **Credentials → Create credentials → OAuth client ID → Web application**. Authorised redirect URI: `https://YOUR-DOMAIN/auth/google/callback` (for local use also `http://localhost:3000/auth/google/callback`).
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS` (your email, comma-separated for several) and `PUBLIC_URL` (e.g. `https://xhs-content-studio-production.up.railway.app`). Remove `APP_PASSWORD`.
+4. Sign in as an admin and open **管理使用者** (`/admin`) to approve emails, or whole domains as `@company.com`. The list is saved in `DATA_DIR/access.json`; removing someone signs them out on their next click. `ALLOWED_EMAILS` can pre-approve emails from the environment.
+
+Sessions last 14 days (`SESSION_DAYS`). The cookie-signing key is created automatically in `DATA_DIR/session.key` (or set `SESSION_SECRET`).
+
 ## Putting it online (Railway)
 
 1. On railway.com: **New Project → Deploy from GitHub repo** → pick this repository. Railway reads `railway.json` and runs `node server.js`.
-2. **Variables**: add `RAPIDAPI_KEY`, `DEEPSEEK_API_KEY` and **`APP_PASSWORD`** (required: without it anyone with the link can use up your API credits). Optional: `DEEPSEEK_MODEL`, `TOPIC_SNAPSHOT_HOURS`, `CACHE_MINUTES`.
+2. **Variables**: add `RAPIDAPI_KEY`, `DEEPSEEK_API_KEY`, and either the Google login variables (see Sign-in) or **`APP_PASSWORD`**: without one of them anyone with the link can use up your API credits. Optional: `DEEPSEEK_MODEL`, `TOPIC_SNAPSHOT_HOURS`, `CACHE_MINUTES`.
 3. **Volume** (keeps 話題追蹤 snapshots across redeploys): add a volume mounted at `/data` and set the variable `DATA_DIR=/data`.
-4. **Settings → Networking → Generate Domain** for a public `*.up.railway.app` link. The browser asks for the password; the user name can be anything.
+4. **Settings → Networking → Generate Domain** for a public `*.up.railway.app` link.
 
 `/api/health` is left open for Railway's health check; it only says whether keys are set. Every push to `main` redeploys automatically.
 
@@ -79,4 +97,5 @@ About 3 RapidAPI calls (profile, post list, plus 1 if you enter a name or share 
 
 - `server.js`: the server. It keeps the keys, calls RapidAPI and DeepSeek, and holds the prompts (edit `styleMessages` and `draftMessages` to change what DeepSeek produces).
 - `public/index.html`: the whole web interface.
+- `auth.js`: Google sign-in, approved-email list and the /admin page.
 - `setup.js`: saves your keys to `.env`.
