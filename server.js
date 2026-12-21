@@ -352,6 +352,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && (url.pathname === "/radar" || url.pathname === "/radar.html")) {
       return send(res, 200, page(RADAR_HTML, gate.user), "text/html; charset=utf-8");
     }
+    if (req.method === "GET" && url.pathname === "/granitic-logo.png") {
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=604800" });
+      return res.end(fs.readFileSync(path.join(__dirname, "public", "granitic-logo.png")));
+    }
     if (req.method === "GET" && url.pathname === "/api/img") {
       return await radar.proxyImage(url.searchParams.get("u") || "", res);
     }

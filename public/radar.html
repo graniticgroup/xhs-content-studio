@@ -28,6 +28,16 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .empty{border:2px dashed var(--line);border-radius:16px;padding:36px 20px;text-align:center;color:var(--mute)}
 .num{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* shared header (same on 市場雷達 and KOL 內容工作室) */
+header.top{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);min-height:64px;box-sizing:border-box}
+header.top .logo{min-width:230px;font-weight:900;font-size:19px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+header.top .logo b{background:var(--red);color:#fff;border-radius:7px;padding:1px 8px;font-size:14px}
+header.top nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:0}
+header.top nav a{color:var(--mute);text-decoration:none;padding:6px 12px;border-radius:8px;font-size:14px;font-weight:600}
+header.top nav a:hover{color:var(--ink)}
+header.top nav a.on{color:var(--ink);background:var(--panel)}
+header.top .brandlogo{margin-left:auto;height:36px;width:auto;display:block}
+@media (max-width:600px){header.top .brandlogo{height:22px}header.top .logo{min-width:0}}
 </style>
 </head>
 <body>
@@ -56,10 +66,10 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
 .kpi{background:var(--panel);border-radius:12px;padding:12px 14px}
 .kpi b{display:block;font-size:24px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.2}
 </style>
-<header>
+<header class="top">
   <div class="logo"><b>XHS</b> 市場雷達</div>
   <nav><a href="/radar" class="on">市場雷達</a><a href="/">KOL 內容工作室</a></nav>
-  <span class="muted" id="status">檢查 API…</span>
+  <img class="brandlogo" src="/granitic-logo.png" alt="Granitic Group">
 </header>
 <div class="fn" role="tablist">
   <button role="tab" data-fn="trend" aria-selected="true">趨勢<small>全站熱點 · 類目熱門</small></button>
@@ -260,7 +270,6 @@ function openFn(fn) {
   if (fn === "topic") loadTopics();
 }
 $$(".fn button").forEach((b) => b.addEventListener("click", () => openFn(b.dataset.fn)));
-fetch("/api/health").then((r) => r.json()).then((h) => { $("#status").textContent = `${h.rapidapi ? "RapidAPI ✓" : "RapidAPI ✗"} · ${h.deepseek ? "DeepSeek ✓" : "DeepSeek ✗"}`; }).catch(() => { $("#status").textContent = "伺服器未連線"; });
 
 // =============== 1. 趨勢 ===============
 async function loadInsp() {
