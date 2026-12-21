@@ -172,14 +172,14 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 </style>
 <section id="fn-voice" hidden>
-  <div class="sec-h"><h2>用戶聲音</h2><span class="muted">貼上筆記連結，查看互動總數、評論，再用 DeepSeek 做情緒分析</span></div>
+  <div class="sec-h"><h2>用戶聲音</h2><span class="muted">貼上筆記連結，查看互動總數、評論，再做情緒分析</span></div>
   <label class="muted" for="vIn">每行一篇筆記：小紅書連結、xhslink 分享連結或筆記 ID</label>
   <textarea id="vIn" rows="4" placeholder="https://www.xiaohongshu.com/explore/6b07ae18000000002a01b11b&#10;http://xhslink.com/…"></textarea>
   <div class="bar">
     <label>每篇抓取評論<select id="vPages"><option value="1">約 10 條</option><option value="3" selected>約 30 條</option><option value="5">約 50 條</option><option value="10">約 100 條</option></select></label>
     <label>評論排序<select id="vSort"><option value="like_count">點讚最多</option><option value="latest">最新</option><option value="normal">默認</option></select></label>
     <button class="btn" id="vGo">抓取</button>
-    <button class="btn" id="vAi" disabled>情緒分析（DeepSeek）</button>
+    <button class="btn" id="vAi" disabled>情緒分析</button>
     <button class="btn ghost" id="vCsv" disabled>下載評論 CSV</button>
   </div>
   <div id="vOut"><div class="empty">貼上一篇或多篇筆記後按「抓取」</div></div>
@@ -391,7 +391,7 @@ $("#vAi").addEventListener("click", async () => {
     vSent = await api("/api/radar/sentiment", { lang: "zh-HK", notes: vNotes.map((n) => ({ noteId: n.note.noteId, title: n.note.title, comments: n.comments.map((c) => ({ id: c.id, text: c.text, likes: c.likes })) })) });
     store.set("vSent", vSent); drawVoice();
   } catch (e) { $("#vOut").insertAdjacentHTML("afterbegin", `<div class="err">${esc(e.message)}</div>`); }
-  busy(btn, false, "情緒分析（DeepSeek）");
+  busy(btn, false, "情緒分析");
 });
 function labelsFor(noteId) {
   if (!vSent) return null;
@@ -422,7 +422,7 @@ function drawVoice(errors = []) {
     <div class="kpis"><div class="kpi"><span class="muted">筆記</span><b>${vNotes.length}</b></div><div class="kpi"><span class="muted">總讚</span><b>${big(tot("likes"))}</b></div><div class="kpi"><span class="muted">總收藏</span><b>${big(tot("saves"))}</b></div><div class="kpi"><span class="muted">總評論</span><b>${big(tot("comments"))}</b></div><div class="kpi"><span class="muted">總分享</span><b>${big(tot("shares"))}</b></div><div class="kpi"><span class="muted">總互動</span><b>${big(tot("engagement"))}</b></div></div>
     <div class="scroll"><table class="ntable"><thead><tr><th>筆記</th><th class="n">讚</th><th class="n">收藏</th><th class="n">評論</th><th class="n">分享</th><th class="n">互動</th><th class="n">已抓評論</th><th>情緒</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><td>合計</td><td class="n">${big(tot("likes"))}</td><td class="n">${big(tot("saves"))}</td><td class="n">${big(tot("comments"))}</td><td class="n">${big(tot("shares"))}</td><td class="n">${big(tot("engagement"))}</td><td class="n">${vNotes.reduce((a, n) => a + n.comments.length, 0)}</td><td>${L ? sbar(mix(allL)) : ""}</td></tr></tfoot></table></div>
-    ${L ? `<div class="legend" style="margin-top:6px"><span><i style="background:var(--pos)"></i>正面 ${pct(mix(allL).p, 0)}</span><span><i style="background:var(--neu)"></i>中性 ${pct(mix(allL).u, 0)}</span><span><i style="background:var(--neg)"></i>負面 ${pct(mix(allL).g, 0)}</span></div>` : `<p class="muted">按「情緒分析」用 DeepSeek 標註每條評論並總結。</p>`}
+    ${L ? `<div class="legend" style="margin-top:6px"><span><i style="background:var(--pos)"></i>正面 ${pct(mix(allL).p, 0)}</span><span><i style="background:var(--neu)"></i>中性 ${pct(mix(allL).u, 0)}</span><span><i style="background:var(--neg)"></i>負面 ${pct(mix(allL).g, 0)}</span></div>` : `<p class="muted">按「情緒分析」標註每條評論並總結。</p>`}
     ${s ? `<div class="sum"><div class="lead">${esc(s.headline)}</div>
       <div class="box"><h3>👍 喜歡什麼</h3><ul>${(s.positives || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
       <div class="box"><h3>👎 不滿 / 疑慮</h3><ul>${(s.negatives || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
