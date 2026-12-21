@@ -183,7 +183,7 @@ async function getKol(input) {
 }
 
 async function deepseek(system, user, temperature = 0.7) {
-  if (!DS_KEY) throw new HttpError(500, "DEEPSEEK_API_KEY is not set. Run `npm run setup`.");
+  if (!DS_KEY) throw new HttpError(500, "AI 分析未設定（缺少 API key），請聯絡管理員。");
   const r = await fetch(`${DS_BASE}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${DS_KEY}` },
@@ -197,9 +197,9 @@ async function deepseek(system, user, temperature = 0.7) {
     signal: AbortSignal.timeout(180000),
   });
   const text = await r.text();
-  if (r.status === 401) throw new HttpError(502, "DeepSeek rejected the API key (HTTP 401).");
-  if (r.status === 402) throw new HttpError(502, "DeepSeek account has insufficient balance (HTTP 402).");
-  if (!r.ok) throw new HttpError(502, `DeepSeek error (HTTP ${r.status}): ${text.slice(0, 300)}`);
+  if (r.status === 401) throw new HttpError(502, "AI 分析服務拒絕了 API key（HTTP 401），請聯絡管理員。");
+  if (r.status === 402) throw new HttpError(502, "AI 分析服務餘額不足（HTTP 402），請聯絡管理員。");
+  if (!r.ok) { console.error("DeepSeek HTTP", r.status, text.slice(0, 300)); } if (!r.ok) throw new HttpError(502, `AI 分析出錯（HTTP ${r.status}），請稍後再試。`);
   const content = JSON.parse(text).choices?.[0]?.message?.content || "";
   return parseJsonLoose(content);
 }
@@ -208,7 +208,7 @@ function parseJsonLoose(s) {
   try { return JSON.parse(s); } catch {}
   const m = s.match(/\{[\s\S]*\}/);
   if (m) { try { return JSON.parse(m[0]); } catch {} }
-  throw new HttpError(502, "DeepSeek returned text that isn't valid JSON. Try again.");
+  throw new HttpError(502, "AI 分析回傳格式有誤，請再試一次。");
 }
 
 const LANG = {

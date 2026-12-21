@@ -355,7 +355,7 @@ $("#lAi").addEventListener("click", async () => {
   const btn = $("#lAi"); busy(btn, true, "分組中…");
   try {
     const g = await api("/api/radar/classify", { seed: lData.seed, keywords: allKw(), lang: "zh-HK" });
-    $("#lGroups").innerHTML = `<div class="sec-h"><h2>按搜索意圖分組</h2><span class="muted">DeepSeek 分析</span></div>
+    $("#lGroups").innerHTML = `<div class="sec-h"><h2>按搜索意圖分組</h2><span class="muted">AI 分析</span></div>
       <div class="groups">${(g.groups || []).map((x) => `<div class="group"><h3>${esc(x.intent)} · ${(x.keywords || []).length}</h3><p class="muted">${esc(x.content_idea)}</p><div class="chips">${(x.keywords || []).map((k) => `<span class="chip" style="cursor:default">${esc(k)}</span>`).join("")}</div></div>`).join("")}</div>
       ${g.top_picks ? `<div class="sec-h"><h2>值得做的長尾詞</h2></div><ol class="picks">${g.top_picks.map((p) => `<li><b>${esc(p.keyword)}</b> — ${esc(p.why)}</li>`).join("")}</ol>` : ""}`;
   } catch (e) { $("#lGroups").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
