@@ -38,6 +38,7 @@ header.top nav a:hover{color:var(--ink)}
 header.top nav a.on{color:var(--ink);background:var(--panel)}
 header.top .brandlogo{margin-left:auto;height:36px;width:auto;display:block}
 @media (max-width:600px){header.top .brandlogo{height:22px}header.top .logo{min-width:0}}
+[data-cost]::after{content:" · 🪙" attr(data-cost);opacity:.75;font-weight:500;font-size:.85em;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -103,7 +104,7 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
 .post .st span{color:var(--mute)}.post .st b{font-weight:700;color:var(--ink)}
 </style>
 <section id="fn-trend">
-  <div class="sec-h"><h2>全站熱點</h2><span class="muted">小紅書創作者中心「靈感熱點」，即時人氣</span><button class="btn ghost sm" id="inspReload">重新整理</button></div>
+  <div class="sec-h"><h2>全站熱點</h2><span class="muted">小紅書創作者中心「靈感熱點」，即時人氣</span><button class="btn ghost sm" id="inspReload" data-cost="1">重新整理</button></div>
   <div class="strip" id="insp"><div class="muted">載入中…</div></div>
 
   <div class="sec-h"><h2>類目熱門內容</h2><span class="muted">蒲公英熱門筆記</span></div>
@@ -113,7 +114,7 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
     <label>排序<select id="tSort"><option value="reads">閱讀量</option><option value="engagement">互動量</option><option value="exposure">曝光量</option><option value="saves">收藏數</option><option value="engagementRate">互動率</option></select></label>
     <label>數量<select id="tPages"><option value="1">前 10</option><option value="2" selected>前 20</option><option value="3">前 30</option><option value="5">前 50</option></select></label>
     <label>關鍵詞篩選（可留空）<input id="tKw" placeholder="例如 圣诞"></label>
-    <button class="btn" id="tGo">查看</button>
+    <button class="btn" id="tGo" data-cost="≈2">查看</button>
     <button class="btn ghost" id="tCsv" disabled>下載 CSV</button>
   </div>
   <div id="tOut"><div class="empty">選擇類目後按「查看」</div></div>
@@ -136,8 +137,8 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
   <div class="bar">
     <label>種子關鍵詞<input id="lKw" placeholder="例如 防晒、香水、口红" size="22"></label>
     <label>展開層數<select id="lDepth"><option value="1">1 層（約 15 個詞，1 次調用）</option><option value="2" selected>2 層（約 150 個詞，約 16 次調用）</option></select></label>
-    <button class="btn" id="lGo">抓取長尾詞</button>
-    <button class="btn ghost" id="lAi" disabled>AI 按意圖分組</button>
+    <button class="btn" id="lGo" data-cost="1–15">抓取長尾詞</button>
+    <button class="btn ghost" id="lAi" data-cost="2" disabled>AI 按意圖分組</button>
     <button class="btn ghost" id="lCsv" disabled>下載 CSV</button>
     <button class="btn ghost" id="lCopy" disabled>複製全部</button>
   </div>
@@ -178,8 +179,8 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
   <div class="bar">
     <label>每篇抓取評論<select id="vPages"><option value="1">約 10 條</option><option value="3" selected>約 30 條</option><option value="5">約 50 條</option><option value="10">約 100 條</option></select></label>
     <label>評論排序<select id="vSort"><option value="like_count">點讚最多</option><option value="latest">最新</option><option value="normal">默認</option></select></label>
-    <button class="btn" id="vGo">抓取</button>
-    <button class="btn" id="vAi" disabled>情緒分析</button>
+    <button class="btn" id="vGo" data-cost="≈4/篇">抓取</button>
+    <button class="btn" id="vAi" data-cost="≈3/篇" disabled>情緒分析</button>
     <button class="btn ghost" id="vCsv" disabled>下載評論 CSV</button>
   </div>
   <div id="vOut"><div class="empty">貼上一篇或多篇筆記後按「抓取」</div></div>
@@ -206,7 +207,7 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
   <div class="bar">
     <label>話題 / 品牌<input id="pName" placeholder="例如 圣诞礼物、香奈儿" size="20"></label>
     <label>限定類目（熱門數據用，可選）<select id="pCat"><option value="">全站</option></select></label>
-    <button class="btn" id="pAdd">開始追蹤</button>
+    <button class="btn" id="pAdd" data-cost="3/次">開始追蹤</button>
   </div>
   <div class="tlist" id="pList"><div class="muted">載入中…</div></div>
   <div id="pDetail"></div>
@@ -342,7 +343,7 @@ function compHtml(k) {
 function drawLong() {
   if (!lData.tree.length) { $("#lOut").innerHTML = `<div class="empty">小紅書沒有給出聯想詞，換個更常見的詞試試</div>`; return; }
   $("#lOut").innerHTML = `<p class="muted">「${esc(lData.seed)}」共 <b>${lData.total}</b> 個長尾詞 · 用了 ${lData.calls} 次 API · 點「查競爭」看該詞下熱門筆記的平均互動（每次 1 次 API）</p>
-  <div class="lt-tree">${lData.tree.map((n) => `<div class="lt-node"><h3><span>${esc(n.keyword)}</span><button class="btn ghost sm" data-comp="${esc(n.keyword)}">查競爭</button></h3>${compHtml(n.keyword)}
+  <div class="lt-tree">${lData.tree.map((n) => `<div class="lt-node"><h3><span>${esc(n.keyword)}</span><button class="btn ghost sm" data-comp="${esc(n.keyword)}" data-cost="1">查競爭</button></h3>${compHtml(n.keyword)}
     ${n.children.length ? `<ul>${n.children.map((c) => `<li>${esc(c)} <button class="btn ghost sm" data-comp="${esc(c)}" style="min-height:24px;padding:0 8px;font-size:12px">查競爭</button>${compHtml(c)}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>`;
 }
 $("#lOut").addEventListener("click", async (e) => {
@@ -455,7 +456,7 @@ async function loadTopics() {
   $("#pList").innerHTML = topics.length ? topics.map((t) => `<div class="tcard" data-id="${esc(t.id)}" aria-current="${t.id === current}">
     <h3>${esc(t.name)}</h3><div class="muted">${t.category ? esc(t.category) + " · " : ""}${t.snapshots} 個快照 · ${t.last ? "上次 " + new Date(t.last).toLocaleString("zh-HK", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "未更新"}</div>
     ${t.lastMetrics ? `<div class="muted">熱門閱讀 <b>${big(t.lastMetrics.hotReads)}</b> · 24 小時新帖 <b>${t.lastMetrics.newPosts24h}</b></div>` : ""}
-    <div class="row"><button class="btn sm" data-snap="${esc(t.id)}">更新</button><button class="btn ghost sm" data-del="${esc(t.id)}">刪除</button></div></div>`).join("")
+    <div class="row"><button class="btn sm" data-snap="${esc(t.id)}" data-cost="3">更新</button><button class="btn ghost sm" data-del="${esc(t.id)}">刪除</button></div></div>`).join("")
     : `<div class="empty" style="grid-column:1/-1">還沒有追蹤話題。輸入例如「圣诞礼物」開始</div>`;
   if (current && topics.some((t) => t.id === current)) showTopic(current); else $("#pDetail").innerHTML = "";
 }

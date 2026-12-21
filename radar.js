@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
-module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
+module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun }) {
   // ---------- small cache to save API quota ----------
   const cache = new Map();
   const TTL = Number(process.env.CACHE_MINUTES || 30) * 60000;
@@ -217,15 +217,15 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
   const save = (db) => { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE + ".tmp", JSON.stringify(db)); fs.renameSync(FILE + ".tmp", FILE); };
 
   function listTopics() {
-    return load().topics.map((t) => ({ id: t.id, name: t.name, keyword: t.keyword, category: t.category || "", created: t.created, snapshots: t.snapshots.length, last: t.snapshots.length ? t.snapshots[t.snapshots.length - 1].at : null, lastMetrics: t.snapshots.length ? t.snapshots[t.snapshots.length - 1].metrics : null }));
+    return load().topics.map((t) => ({ id: t.id, name: t.name, keyword: t.keyword, category: t.category || "", owner: t.owner || "", created: t.created, snapshots: t.snapshots.length, last: t.snapshots.length ? t.snapshots[t.snapshots.length - 1].at : null, lastMetrics: t.snapshots.length ? t.snapshots[t.snapshots.length - 1].metrics : null }));
   }
-  function addTopic({ name, category }) {
+  function addTopic({ name, category, owner = "" }) {
     name = String(name || "").trim().replace(/^#|#$/g, "").replace(/\[话题\]/g, "");
     if (!name) throw new HttpError(400, "請輸入話題或品牌名稱");
     if (category && !CATEGORIES[category]) throw new HttpError(400, "Unknown category");
     const db = load();
     if (db.topics.some((t) => t.keyword === name && (t.category || "") === (category || ""))) throw new HttpError(409, "已在追蹤這個話題");
-    const t = { id: Date.now().toString(36), name: `#${name}#`, keyword: name, category: category || "", created: new Date().toISOString(), snapshots: [] };
+    const t = { id: Date.now().toString(36), name: `#${name}#`, keyword: name, category: category || "", owner, created: new Date().toISOString(), snapshots: [] };
     db.topics.push(t); save(db);
     return t;
   }
@@ -276,7 +276,7 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG }) {
     const tick = async () => {
       for (const t of load().topics) {
         const last = t.snapshots.length ? Date.parse(t.snapshots[t.snapshots.length - 1].at) : 0;
-        if (Date.now() - last >= hours * 3600000) { try { await snapshot(t.id); console.log(`  ↻ snapshot ${t.name}`); } catch (e) { console.log(`  ✗ snapshot ${t.name}: ${e.message}`); } }
+        if (Date.now() - last >= hours * 3600000) { try { await (autoRun ? autoRun(t, () => snapshot(t.id)) : snapshot(t.id)); console.log(`  ↻ snapshot ${t.name}`); } catch (e) { console.log(`  ✗ snapshot ${t.name}: ${e.message}`); } }
       }
     };
     setInterval(tick, 3600000).unref();

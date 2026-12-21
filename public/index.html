@@ -35,6 +35,7 @@ header.top nav a:hover{color:var(--ink)}
 header.top nav a.on{color:var(--ink);background:var(--panel)}
 header.top .brandlogo{margin-left:auto;height:36px;width:auto;display:block}
 @media (max-width:600px){header.top .brandlogo{height:22px}header.top .logo{min-width:0}}
+[data-cost]::after{content:" · 🪙" attr(data-cost);opacity:.75;font-weight:500;font-size:.85em;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -86,10 +87,10 @@ aside h2{font-size:22px}
         <select id="lang"><option value="zh-CN">简体中文</option><option value="zh-HK">繁體中文</option><option value="en">English</option></select></div>
     </div>
     <div class="actions">
-      <button class="btn" id="go" type="submit">Generate content</button>
+      <button class="btn" id="go" type="submit" data-cost="≈7/KOL">Generate content</button>
       <button class="btn ghost" id="clear" type="button">Clear results</button>
     </div>
-    <p class="hint" style="margin-top:14px">Each KOL uses about 3 data lookups and 2 AI analyses.</p>
+    <p class="hint" style="margin-top:14px">Each KOL costs about 7–8 tokens (3 data lookups + 2 AI analyses). Cached and failed requests are free.</p>
   </form>
 </aside>
 
@@ -278,8 +279,8 @@ function card(it) {
     <div class="revise">
       <select data-format aria-label="Format for this KOL">${[["", "Default format"], ["auto", "Best fit"], ["video", "Video"], ["photo", "Photo feed"]].map(([v, l]) => `<option value="${v}" ${it.format === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <input data-feedback placeholder="Revision note, e.g. make it funnier, add a gym scene" aria-label="Revision note">
-      <button class="btn small" data-act="redraft" ${it.busy || !it.style ? "disabled" : ""}>Rewrite draft</button>
-      <button class="btn ghost small" data-act="retry" ${it.busy ? "disabled" : ""}>Re-run all</button>
+      <button class="btn small" data-act="redraft" data-cost="2" ${it.busy || !it.style ? "disabled" : ""}>Rewrite draft</button>
+      <button class="btn ghost small" data-act="retry" data-cost="≈7" ${it.busy ? "disabled" : ""}>Re-run all</button>
       <button class="btn ghost small" data-act="copy" ${!it.draft ? "disabled" : ""}>Copy</button>
     </div>
   </article>`;

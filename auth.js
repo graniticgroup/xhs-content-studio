@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-module.exports = function makeAuth({ dataDir }) {
+module.exports = function makeAuth({ dataDir, tokens = null }) {
   const CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
   const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
   const APP_PASSWORD = process.env.APP_PASSWORD || "";
@@ -73,11 +73,11 @@ module.exports = function makeAuth({ dataDir }) {
   const shell = (title, body) => `<!DOCTYPE html><html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
 <style>:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#1d1a18,#f2eeea);--mute:light-dark(#6f6862,#a59d96);--line:light-dark(#e6e1dc,#2e2c2b);--panel:light-dark(#f7f5f3,#1c1b1b);--red:#ff2442}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "PingFang HK","Noto Sans TC",system-ui,sans-serif}
-.wrap{max-width:560px;margin:0 auto;padding:12vh 20px 40px}.logo{font-weight:900;font-size:22px;display:flex;gap:8px;align-items:center;margin-bottom:18px}.logo b{background:var(--red);color:#fff;border-radius:7px;padding:1px 8px;font-size:15px}
+.wrap{max-width:760px;margin:0 auto;padding:12vh 20px 40px}.logo{font-weight:900;font-size:22px;display:flex;gap:8px;align-items:center;margin-bottom:18px}.logo b{background:var(--red);color:#fff;border-radius:7px;padding:1px 8px;font-size:15px}
 .card{background:var(--panel);border-radius:16px;padding:24px}.btn{display:inline-flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:10px 20px;min-height:44px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 .btn.red{background:var(--red);color:#fff;border-color:var(--red)}.muted{color:var(--mute);font-size:14px}.err{background:light-dark(#ffe8eb,#3a1519);color:var(--red);border-radius:10px;padding:10px 14px;margin:12px 0}
 input{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg);color:var(--ink);flex:1;min-width:0}
-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padding:8px 4px;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}td:last-child,th:last-child{text-align:right}th{font-size:13px;color:var(--mute);font-weight:600}.num{text-align:right;font-variant-numeric:tabular-nums}.btn.sm{min-height:32px;padding:4px 12px;font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}</style></head><body><div class="wrap"><div class="logo"><b>XHS</b> 內容工作室</div>${body}</div></body></html>`;
   const G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
   const ERRORS = { notallowed: "這個 Google 帳戶還未獲批准使用。請聯絡管理員加入你的電郵。", state: "登入逾時或連結無效，請再試一次。", google: "Google 登入失敗，請再試一次。", unverified: "這個 Google 帳戶的電郵未經驗證。" };
@@ -94,7 +94,36 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
       <table>${ADMINS.map((e) => `<tr><td>${esc(e)}</td><td class="muted">管理員（在 Railway 的 ADMIN_EMAILS 設定）</td></tr>`).join("")}
       ${ENV_ALLOWED.map((e) => `<tr><td>${esc(e)}</td><td class="muted">在 ALLOWED_EMAILS 設定</td></tr>`).join("")}
       ${list.map((x) => `<tr><td>${esc(x.email)}<div class="muted">由 ${esc(x.by)} 於 ${esc((x.at || "").slice(0, 10))} 加入</div></td><td><form method="post" action="/admin/remove"><input type="hidden" name="email" value="${esc(x.email)}"><button class="btn">移除</button></form></td></tr>`).join("")}</table>
-      <div class="row"><a class="btn" href="/radar">← 返回市場雷達</a><a class="btn" href="/">KOL 內容工作室</a><a class="btn" href="/auth/logout">登出 ${esc(user.email)}</a></div></div>`);
+      </div>${tokens ? tokenAdmin() : ""}<div class="card" style="margin-top:16px">
+      <div class="row" style="margin-top:0"><a class="btn" href="/radar">← 返回市場雷達</a><a class="btn" href="/">KOL 內容工作室</a><a class="btn" href="/auth/logout">登出 ${esc(user.email)}</a></div></div>`);
+  }
+
+  function tokenAdmin() {
+    const listed = [...ADMINS, ...ENV_ALLOWED, ...loadList().map((x) => x.email)];
+    const rows = tokens.report(listed);
+    const fmtT = (r, isAdm) => (r.unlimited || (isAdm && tokens.isUnlimited({ email: r.email, admin: true }))) ? "無限" : r.total;
+    return `<div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">Tokens</h2>
+      <p class="muted">新會員首次登入送 ${tokens.SIGNUP}，每月 1 號（香港時間）月費額度重設為 ${tokens.MONTHLY}，先用月費額度、再用贈送 / 增值額度。每次真正向小紅書取數據 = 1 token，每次 AI 分析 = 2 tokens；快取結果及失敗的操作不收費。每人最多追蹤 ${tokens.TOPIC_LIMIT} 個話題。</p>
+      <form method="post" action="/admin/tokens/grant" class="row"><input name="email" placeholder="name@example.com" required style="flex:2"><input name="amount" type="number" placeholder="數量（負數 = 扣減）" required style="flex:1"><button class="btn red">增值</button></form>
+      <table><tr><th>使用者</th><th class="num">餘額</th><th class="num">月費餘下</th><th class="num">贈送 / 增值</th><th class="num">本月已用</th><th></th></tr>
+      ${rows.map((r) => { const adm = isAdmin(r.email); return `<tr><td>${esc(r.email)}${adm ? ' <span class="muted">管理員</span>' : ""}</td><td class="num"><b>${fmtT(r, adm)}</b></td><td class="num">${r.monthly}</td><td class="num">${r.bonus}</td><td class="num">${r.usedThisMonth}</td>
+        <td><form method="post" action="/admin/tokens/unlimited"><input type="hidden" name="email" value="${esc(r.email)}"><input type="hidden" name="on" value="${r.unlimited ? "" : "1"}"><button class="btn sm"${adm ? " disabled title=\"管理員預設無限\"" : ""}>${r.unlimited ? "取消無限" : "設為無限"}</button></form></td></tr>`; }).join("")}</table>
+      <h3 style="margin:22px 0 4px;font-size:16px">最近使用紀錄</h3>
+      <table>${tokens.recent(null, 40).map((x) => `<tr><td><span class="muted">${esc(fmtTime(x.at))}</span> ${esc(x.email)}<div>${esc(x.action)}</div></td><td class="num">${x.cost < 0 ? "+" + -x.cost : x.cost ? "−" + x.cost : `<span class="muted">${x.value ? "無限 · 值 " + x.value : 0}</span>`}</td></tr>`).join("") || '<tr><td class="muted">暫時未有紀錄</td><td></td></tr>'}</table></div>`;
+  }
+  const fmtTime = (iso) => new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(5, 16).replace("T", " ");
+
+  function usagePage(user) {
+    const b = tokens.balance(user);
+    return shell("我的 Tokens", `<div class="card"><h2 style="margin:0 0 6px">我的 Tokens</h2>
+      ${b.unlimited ? `<p><b style="font-size:28px">無限</b></p>` : `<p><b style="font-size:28px">${b.total}</b> <span class="muted">tokens</span></p>
+      <p class="muted">本月月費額度餘下 ${b.monthly} / ${b.monthlyAllowance}（每月 1 號重設，不會累積）· 贈送 / 增值額度 ${b.bonus}（不會過期）</p>`}
+      <table><tr><th>功能</th><th class="num">約需 tokens</th></tr>
+      ${[["趨勢：全站熱點", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
+      <p class="muted">30 分鐘內重複的查詢會用快取，不收費；失敗的操作也不收費。</p>
+      <h3 style="margin:22px 0 4px;font-size:16px">最近使用</h3>
+      <table>${tokens.recent(user.email, 30).map((x) => `<tr><td><span class="muted">${esc(fmtTime(x.at))}</span> ${esc(x.action)}</td><td class="num">${x.cost < 0 ? "+" + -x.cost : x.cost ? "−" + x.cost : "0"}</td></tr>`).join("") || '<tr><td class="muted">暫時未有紀錄</td><td></td></tr>'}</table>
+      <div class="row"><a class="btn" href="/radar">← 返回市場雷達</a><a class="btn" href="/">KOL 內容工作室</a></div></div>`);
   }
 
   function policyPage(terms) {
@@ -170,8 +199,19 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
       return { handled: true };
     }
 
+    if (p === "/usage" && tokens) { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(usagePage(user)); return { handled: true }; }
     if (p === "/admin" || p.startsWith("/admin/")) {
       if (!user.admin) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); res.end("只有管理員可以進入"); return { handled: true }; }
+      if (req.method === "POST" && tokens && p.startsWith("/admin/tokens/")) {
+        const f = await readForm(req);
+        let msg;
+        try {
+          if (p === "/admin/tokens/grant") { const a = tokens.grant(f.email, f.amount, user.email); msg = `${norm(f.email)} 現有 ${a.monthly + a.bonus} tokens`; }
+          else if (p === "/admin/tokens/unlimited") { tokens.setUnlimited(f.email, !!f.on); msg = `${norm(f.email)} ${f.on ? "已設為無限" : "已取消無限"}`; }
+        } catch (e) { msg = e.message; }
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(adminPage(user, msg));
+        return { handled: true };
+      }
       if (req.method === "POST" && (p === "/admin/add" || p === "/admin/remove")) {
         const f = await readForm(req);
         const email = norm(f.email);
@@ -191,11 +231,14 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td{padd
   }
 
   // Small bar added to the app pages: who is signed in, admin link, sign out.
-  function userBar(user) {
+  function userBar(user, bal) {
     if (!user) return "";
-    return `<div style="position:fixed;right:12px;bottom:12px;z-index:50;display:flex;gap:8px;align-items:center;background:light-dark(#fff,#1c1b1b);border:1px solid light-dark(#e6e1dc,#2e2c2b);border-radius:999px;padding:6px 12px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.12)">
-      <span style="opacity:.7">${esc(user.email)}</span>${user.admin ? `<a href="/admin" style="color:#ff2442;font-weight:700;text-decoration:none">管理使用者</a>` : ""}<a href="/auth/logout" style="color:inherit">登出</a></div>`;
+    const shown = !bal ? "" : bal.unlimited ? "無限" : String(bal.total);
+    return `<div style="position:fixed;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;background:light-dark(#fff,#1c1b1b);border:1px solid light-dark(#e6e1dc,#2e2c2b);border-radius:999px;padding:6px 12px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.12)">
+      ${bal ? `<a href="/usage" title="查看用量" style="color:inherit;text-decoration:none;font-weight:700">🪙 <span id="tokBal">${esc(shown)}</span> tokens</a>` : ""}
+      <span style="opacity:.7">${esc(user.email)}</span>${user.admin ? `<a href="/admin" style="color:#ff2442;font-weight:700;text-decoration:none">管理使用者</a>` : ""}<a href="/auth/logout" style="color:inherit">登出</a></div>
+      <script>(()=>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);const b=r.headers.get("x-tokens-balance");if(b){const el=document.getElementById("tokBal");if(el)el.textContent=b==="unlimited"?"無限":b;}return r;};})();</script>`;
   }
 
-  return { mode, handle, userBar };
+  return { mode, handle, userBar, isAdmin };
 };

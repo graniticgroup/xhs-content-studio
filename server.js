@@ -31,7 +31,7 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function rapid(endpoint, params, tries = 3) {
+async function rapidRaw(endpoint, params, tries = 3) {
   if (!RAPID_KEY) throw new HttpError(500, "RAPIDAPI_KEY is not set. Run `npm run setup`.");
   const url = `${RAPID_BASE}/${endpoint}?${new URLSearchParams(params)}`;
   let last;
@@ -182,7 +182,7 @@ async function getKol(input) {
   };
 }
 
-async function deepseek(system, user, temperature = 0.7) {
+async function deepseekRaw(system, user, temperature = 0.7) {
   if (!DS_KEY) throw new HttpError(500, "AI 分析未設定（缺少 API key），請聯絡管理員。");
   const r = await fetch(`${DS_BASE}/chat/completions`, {
     method: "POST",
@@ -318,26 +318,55 @@ async function readJson(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { throw new HttpError(400, "Bad JSON"); }
 }
 
+// Every real RapidAPI / AI call goes through these metered wrappers (see tokens.js).
+const tokens = require("./tokens")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data"), HttpError });
+const rapid = tokens.wrap(rapidRaw, "rapid");
+const deepseek = tokens.wrap(deepseekRaw, "ai");
+
 const INDEX = path.join(__dirname, "public", "index.html");
 const RADAR_HTML = path.join(__dirname, "public", "radar.html");
-const radar = require("./radar")({ rapid, deepseek, HttpError, LANG });
-const auth = require("./auth")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data") });
-const page = (file, user) => fs.readFileSync(file, "utf8").replace("</body>", auth.userBar(user) + "</body>");
+const auth = require("./auth")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data"), tokens });
+// Daily topic snapshots are charged to whoever added the topic.
+const autoRun = (t, fn) => tokens.runFor(t.owner, auth.isAdmin(t.owner), `話題追蹤 自動快照 ${t.name}`, 3, fn);
+const radar = require("./radar")({ rapid, deepseek, HttpError, LANG, autoRun });
+const page = (file, user) => fs.readFileSync(file, "utf8").replace("</body>", auth.userBar(user, tokens.balance(user)) + "</body>");
 
-// 市場雷達 routes: [method, path, handler(body, url)]
-const RADAR_ROUTES = [
-  ["GET", "/api/radar/inspiration", () => radar.inspiration()],
-  ["POST", "/api/radar/hot", (b) => radar.hot(b)],
-  ["POST", "/api/radar/longtail", (b) => radar.longtail(b)],
-  ["POST", "/api/radar/compete", (b) => radar.compete(b)],
-  ["POST", "/api/radar/classify", (b) => radar.classifyKeywords(b)],
-  ["POST", "/api/radar/voice", (b) => radar.noteVoice(b)],
-  ["POST", "/api/radar/sentiment", (b) => radar.sentiment(b)],
-  ["GET", "/api/radar/topics", () => radar.listTopics()],
-  ["POST", "/api/radar/topics", (b) => radar.addTopic(b)],
-  ["POST", "/api/radar/topic/get", (b) => radar.getTopic(b.id)],
-  ["POST", "/api/radar/topic/snapshot", (b) => radar.snapshot(b.id)],
-  ["POST", "/api/radar/topic/delete", (b) => radar.deleteTopic(b.id)],
+function addTopicFor(b, user) {
+  if (user && !tokens.isUnlimited(user)) {
+    const mine = radar.listTopics().filter((t) => t.owner === user.email).length;
+    if (mine >= tokens.TOPIC_LIMIT) throw new HttpError(402, `每位會員最多追蹤 ${tokens.TOPIC_LIMIT} 個話題。請先刪除一個，或聯絡管理員。`);
+    const bal = tokens.balance(user).total;
+    if (bal < 3) throw new HttpError(402, `Token 不足：追蹤話題每次快照需 3 tokens，你的餘額是 ${bal}。`);
+  }
+  return radar.addTopic({ ...b, owner: user ? user.email : "" });
+}
+
+// Routes: [method, path, handler(body, url, user), action name, estimated tokens(body)]
+// The estimate is only checked against the balance up front; the charge is what was really used.
+const n = (v, d) => Math.max(1, Math.min(Number(v) || d, 20));
+const ROUTES = [
+  ["GET", "/api/radar/inspiration", () => radar.inspiration(), "趨勢 全站熱點", () => 1],
+  ["POST", "/api/radar/hot", (b) => radar.hot(b), "趨勢 類目熱門", (b) => n(b.pages, 2)],
+  ["POST", "/api/radar/longtail", (b) => radar.longtail(b), "長尾詞", (b) => (+b.depth >= 2 ? 15 : 1)],
+  ["POST", "/api/radar/compete", (b) => radar.compete(b), "長尾詞 查競爭", (b) => n((b.keywords || []).length, 1)],
+  ["POST", "/api/radar/classify", (b) => radar.classifyKeywords(b), "長尾詞 AI 分組", () => 2],
+  ["POST", "/api/radar/voice", (b) => radar.noteVoice(b), "用戶聲音", (b) => n(b.pages, 3) + 1],
+  ["POST", "/api/radar/sentiment", (b) => radar.sentiment(b), "用戶聲音 情緒分析", (b) => 2 + 2 * Math.ceil(Math.max(1, (b.notes || []).reduce((t, x) => t + ((x.comments || []).length), 0)) / 60)],
+  ["GET", "/api/radar/topics", () => radar.listTopics(), "", () => 0],
+  ["POST", "/api/radar/topics", (b, u, user) => addTopicFor(b, user), "", () => 0],
+  ["POST", "/api/radar/topic/get", (b) => radar.getTopic(b.id), "", () => 0],
+  ["POST", "/api/radar/topic/snapshot", (b) => radar.snapshot(b.id), "話題追蹤 快照", () => 3],
+  ["POST", "/api/radar/topic/delete", (b) => radar.deleteTopic(b.id), "", () => 0],
+  ["POST", "/api/kol", (b) => getKol(b.input), "KOL 讀取帖子", () => 3],
+  ["POST", "/api/style", (b) => {
+    if (!b.kol || !b.kol.posts) throw new HttpError(400, "Missing KOL data");
+    if (!b.kol.posts.length) throw new HttpError(422, "This KOL has no public posts to analyse");
+    return deepseek(...styleMessages(b.kol, b.lang), 0.4);
+  }, "KOL 風格分析", () => 2],
+  ["POST", "/api/draft", (b) => {
+    if (!b.brief || !b.kol || !b.style) throw new HttpError(400, "Missing brief, KOL or style");
+    return deepseek(...draftMessages(b), 0.8);
+  }, (b) => (b.feedback ? "KOL 改寫草稿" : "KOL 撰寫草稿"), () => 2],
 ];
 
 const server = http.createServer(async (req, res) => {
@@ -359,28 +388,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/img") {
       return await radar.proxyImage(url.searchParams.get("u") || "", res);
     }
-    const route = RADAR_ROUTES.find(([m, p]) => m === req.method && p === url.pathname);
+    if (req.method === "GET" && url.pathname === "/api/me/tokens") {
+      return send(res, 200, { balance: tokens.balance(gate.user), recent: gate.user ? tokens.recent(gate.user.email, 30) : [], costs: tokens.COST });
+    }
+    const route = ROUTES.find(([m, p]) => m === req.method && p === url.pathname);
     if (route) {
       const body = req.method === "POST" ? await readJson(req) : {};
-      return send(res, 200, await route[2](body, url));
+      const [, , handler, action, estimate] = route;
+      const name = typeof action === "function" ? action(body) : action;
+      const { result, charged } = await tokens.run(gate.user, name || url.pathname, estimate(body), () => handler(body, url, gate.user));
+      const b = tokens.balance(gate.user);
+      if (b) { res.setHeader("x-tokens-charged", String(charged)); res.setHeader("x-tokens-balance", b.unlimited ? "unlimited" : String(b.total)); }
+      return send(res, 200, result);
     }
     if (req.method === "GET" && url.pathname === "/api/health") {
       return send(res, 200, { rapidapi: !!RAPID_KEY, deepseek: !!DS_KEY, model: DS_MODEL, postsPerKol: POSTS_PER_KOL });
-    }
-    if (req.method === "POST" && url.pathname === "/api/kol") {
-      const { input } = await readJson(req);
-      return send(res, 200, await getKol(input));
-    }
-    if (req.method === "POST" && url.pathname === "/api/style") {
-      const { kol, lang } = await readJson(req);
-      if (!kol || !kol.posts) throw new HttpError(400, "Missing KOL data");
-      if (!kol.posts.length) throw new HttpError(422, "This KOL has no public posts to analyse");
-      return send(res, 200, await deepseek(...styleMessages(kol, lang), 0.4));
-    }
-    if (req.method === "POST" && url.pathname === "/api/draft") {
-      const body = await readJson(req);
-      if (!body.brief || !body.kol || !body.style) throw new HttpError(400, "Missing brief, KOL or style");
-      return send(res, 200, await deepseek(...draftMessages(body), 0.8));
     }
     send(res, 404, { error: "Not found" });
   } catch (e) {
