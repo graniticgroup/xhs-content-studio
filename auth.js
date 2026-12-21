@@ -103,10 +103,11 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
     const rows = tokens.report(listed);
     const fmtT = (r, isAdm) => (r.unlimited || (isAdm && tokens.isUnlimited({ email: r.email, admin: true }))) ? "無限" : r.total;
     return `<div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">Tokens</h2>
-      <p class="muted">新會員首次登入送 ${tokens.SIGNUP}，每月 1 號（香港時間）月費額度重設為 ${tokens.MONTHLY}，先用月費額度、再用贈送 / 增值額度。每次真正向小紅書取數據 = 1 token，每次 AI 分析 = 2 tokens；快取結果及失敗的操作不收費。每人最多追蹤 ${tokens.TOPIC_LIMIT} 個話題。</p>
+      <p class="muted">新會員首次登入一次性送 ${tokens.SIGNUP}。訂閱會員每月 1 號（香港時間）另有 ${tokens.MONTHLY} 月費額度（開始訂閱時即時加入，不會累積），先用月費額度、再用贈送 / 增值額度。每次真正向小紅書取數據 = 1 token，每次 AI 分析 = 2 tokens；快取結果及失敗的操作不收費。每人最多追蹤 ${tokens.TOPIC_LIMIT} 個話題。</p>
       <form method="post" action="/admin/tokens/grant" class="row"><input name="email" placeholder="name@example.com" required style="flex:2"><input name="amount" type="number" placeholder="數量（負數 = 扣減）" required style="flex:1"><button class="btn red">增值</button></form>
-      <table><tr><th>使用者</th><th class="num">餘額</th><th class="num">月費餘下</th><th class="num">贈送 / 增值</th><th class="num">本月已用</th><th></th></tr>
+      <table><tr><th>使用者</th><th class="num">餘額</th><th class="num">月費餘下</th><th class="num">贈送 / 增值</th><th class="num">本月已用</th><th>訂閱</th><th></th></tr>
       ${rows.map((r) => { const adm = isAdmin(r.email); return `<tr><td>${esc(r.email)}${adm ? ' <span class="muted">管理員</span>' : ""}</td><td class="num"><b>${fmtT(r, adm)}</b></td><td class="num">${r.monthly}</td><td class="num">${r.bonus}</td><td class="num">${r.usedThisMonth}</td>
+        <td><form method="post" action="/admin/tokens/subscribe"><input type="hidden" name="email" value="${esc(r.email)}"><input type="hidden" name="on" value="${r.subscribed ? "" : "1"}"><button class="btn sm${r.subscribed ? " red" : ""}">${r.subscribed ? "訂閱中 ✓" : "設為訂閱"}</button></form></td>
         <td><form method="post" action="/admin/tokens/unlimited"><input type="hidden" name="email" value="${esc(r.email)}"><input type="hidden" name="on" value="${r.unlimited ? "" : "1"}"><button class="btn sm"${adm ? " disabled title=\"管理員預設無限\"" : ""}>${r.unlimited ? "取消無限" : "設為無限"}</button></form></td></tr>`; }).join("")}</table>
       <h3 style="margin:22px 0 4px;font-size:16px">最近使用紀錄</h3>
       <table>${tokens.recent(null, 40).map((x) => `<tr><td><span class="muted">${esc(fmtTime(x.at))}</span> ${esc(x.email)}<div>${esc(x.action)}</div></td><td class="num">${x.cost < 0 ? "+" + -x.cost : x.cost ? "−" + x.cost : `<span class="muted">${x.value ? "無限 · 值 " + x.value : 0}</span>`}</td></tr>`).join("") || '<tr><td class="muted">暫時未有紀錄</td><td></td></tr>'}</table></div>`;
@@ -117,7 +118,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
     const b = tokens.balance(user);
     return shell("我的 Tokens", `<div class="card"><h2 style="margin:0 0 6px">我的 Tokens</h2>
       ${b.unlimited ? `<p><b style="font-size:28px">無限</b></p>` : `<p><b style="font-size:28px">${b.total}</b> <span class="muted">tokens</span></p>
-      <p class="muted">本月月費額度餘下 ${b.monthly} / ${b.monthlyAllowance}（每月 1 號重設，不會累積）· 贈送 / 增值額度 ${b.bonus}（不會過期）</p>`}
+      <p class="muted">${b.subscribed ? `訂閱會員 · 本月月費額度餘下 ${b.monthly} / ${b.monthlyAllowance}（每月 1 號重設，不會累積）· ` : `未訂閱 · 訂閱後每月另有 ${b.monthlyAllowance} tokens，請聯絡管理員 · `}贈送 / 增值額度 ${b.bonus}（不會過期）</p>`}
       <table><tr><th>功能</th><th class="num">約需 tokens</th></tr>
       ${[["趨勢：全站熱點", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
       <p class="muted">30 分鐘內重複的查詢會用快取，不收費；失敗的操作也不收費。</p>
@@ -207,6 +208,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
         let msg;
         try {
           if (p === "/admin/tokens/grant") { const a = tokens.grant(f.email, f.amount, user.email); msg = `${norm(f.email)} 現有 ${a.monthly + a.bonus} tokens`; }
+          else if (p === "/admin/tokens/subscribe") { tokens.setSubscribed(f.email, !!f.on, user.email); msg = f.on ? `${norm(f.email)} 已開始訂閱，本月加入 ${tokens.MONTHLY} tokens` : `${norm(f.email)} 已取消訂閱`; }
           else if (p === "/admin/tokens/unlimited") { tokens.setUnlimited(f.email, !!f.on); msg = `${norm(f.email)} ${f.on ? "已設為無限" : "已取消無限"}`; }
         } catch (e) { msg = e.message; }
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(adminPage(user, msg));

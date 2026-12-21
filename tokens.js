@@ -4,8 +4,9 @@
 // Nothing is charged when the request fails. Balances live in DATA_DIR/tokens.json.
 //
 // Each user has two buckets, spent in this order:
-//   monthly — refilled to TOKEN_MONTHLY (default 100) at the start of every month (Hong Kong time), unused tokens don't roll over
-//   bonus   — TOKEN_SIGNUP (default 150) on first sign-in plus anything an admin adds; never expires
+//   monthly — subscribers only: refilled to TOKEN_MONTHLY (default 100) at the start of every month (Hong Kong time), unused tokens don't roll over
+//   bonus   — TOKEN_SIGNUP (default 150) once on first sign-in plus anything an admin adds; never expires
+// Admins turn a member's subscription on or off on 管理使用者.
 // Admins are unlimited unless TOKEN_ADMINS_UNLIMITED=0. Admins can also mark any user unlimited.
 const fs = require("fs");
 const path = require("path");
@@ -25,6 +26,7 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
   let db;
   try { db = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch { db = {}; }
   db.users = db.users || {}; db.log = db.log || [];
+  if (!db.v) { for (const a of Object.values(db.users)) { if (!a.subscribed) a.monthly = 0; } db.v = 2; } // monthly allowance is now for subscribers only
   const save = () => { fs.writeFileSync(FILE + ".tmp", JSON.stringify(db)); fs.renameSync(FILE + ".tmp", FILE); };
   const monthKey = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7); // Hong Kong month
   const norm = (e) => String(e || "").trim().toLowerCase();
@@ -34,11 +36,11 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
     let a = db.users[email];
     if (!a) {
       if (!create) return null;
-      a = db.users[email] = { bonus: SIGNUP, monthly: MONTHLY, month: monthKey(), unlimited: false, created: new Date().toISOString(), used: {} };
+      a = db.users[email] = { bonus: SIGNUP, monthly: 0, month: monthKey(), subscribed: false, unlimited: false, created: new Date().toISOString(), used: {} };
       db.log.push({ at: a.created, email, action: "新會員贈送", cost: -SIGNUP });
       save();
     }
-    if (a.month !== monthKey()) { a.month = monthKey(); a.monthly = MONTHLY; save(); }
+    if (a.month !== monthKey()) { a.month = monthKey(); a.monthly = a.subscribed ? MONTHLY : 0; save(); }
     return a;
   }
   const isUnlimited = (user) => !!user && ((ADMINS_UNLIMITED && user.admin) || !!account(user.email).unlimited);
@@ -46,7 +48,7 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
     if (!user) return null;
     if (isUnlimited(user)) return { unlimited: true };
     const a = account(user.email);
-    return { unlimited: false, total: a.monthly + a.bonus, monthly: a.monthly, bonus: a.bonus, monthlyAllowance: MONTHLY };
+    return { unlimited: false, subscribed: !!a.subscribed, total: a.monthly + a.bonus, monthly: a.monthly, bonus: a.bonus, monthlyAllowance: MONTHLY };
   }
 
   function spend(email, cost, action, detail) {
@@ -98,13 +100,21 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
     return a;
   }
   function setUnlimited(email, on) { const a = account(email); a.unlimited = !!on; save(); return a; }
+  // Subscribing gives this month's allowance straight away; cancelling removes what is left of it.
+  function setSubscribed(email, on, by) {
+    const a = account(email);
+    if (!!a.subscribed === !!on) return a;
+    a.subscribed = !!on; a.monthly = on ? MONTHLY : 0;
+    db.log.push({ at: new Date().toISOString(), email: norm(email), action: on ? `開始訂閱（${by}）` : `取消訂閱（${by}）`, cost: on ? -MONTHLY : 0 });
+    save(); return a;
+  }
   function report(extraEmails = []) {
     const m = monthKey();
     for (const e of extraEmails) if (e && !e.startsWith("@")) account(e);
-    return Object.entries(db.users).map(([email, a]) => ({ email, total: a.monthly + a.bonus, monthly: a.monthly, bonus: a.bonus, unlimited: a.unlimited, usedThisMonth: a.used[m] || 0 }))
+    return Object.entries(db.users).map(([email, a]) => ({ email, total: a.monthly + a.bonus, monthly: a.monthly, bonus: a.bonus, unlimited: a.unlimited, subscribed: !!a.subscribed, usedThisMonth: a.used[m] || 0 }))
       .sort((x, y) => y.usedThisMonth - x.usedThisMonth || x.email.localeCompare(y.email));
   }
   const recent = (email, n = 40) => db.log.filter((x) => !email || x.email === norm(email)).slice(-n).reverse();
 
-  return { SIGNUP, MONTHLY, TOPIC_LIMIT, COST, wrap, run, runFor, balance, isUnlimited, grant, setUnlimited, report, recent, account };
+  return { SIGNUP, MONTHLY, TOPIC_LIMIT, COST, wrap, run, runFor, balance, isUnlimited, grant, setUnlimited, setSubscribed, report, recent, account };
 };

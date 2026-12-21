@@ -90,7 +90,7 @@ Each signed-in member has a token balance, shown in the bottom-right bar (click 
 
 - **1 token** for every real Xiaohongshu data request, **2 tokens** for every AI analysis. Repeats served from the 30-minute cache are free, and nothing is charged when a request fails.
 - Typical prices: 全站熱點 1 · 類目熱門 ≈2 · 長尾詞 1 (1 layer) / ≈15 (2 layers) · AI 分組 2 · 查競爭 1 · 用戶聲音 ≈4 per note · 情緒分析 ≈3 per note · 話題追蹤 3 per snapshot (daily automatic snapshots are charged to whoever added the topic) · KOL ≈7 per KOL · rewrite 2.
-- New members get `TOKEN_SIGNUP` (150) once. Every month (Hong Kong time) the monthly allowance resets to `TOKEN_MONTHLY` (100); it is used first and does not roll over. Sign-up and admin top-ups never expire.
+- New members get `TOKEN_SIGNUP` (150) once. Members an admin marks as **subscribed** also get `TOKEN_MONTHLY` (100) every month (Hong Kong time), straight away on subscribing and then on the 1st; it is used first and does not roll over. Sign-up and admin top-ups never expire.
 - Members can track at most `TOKEN_TOPIC_LIMIT` (3) topics.
 - Admins are unlimited (set `TOKEN_ADMINS_UNLIMITED=0` to change). On **管理使用者** admins see every balance and this month's use, add or remove tokens, mark someone unlimited, and read the usage log. Data is in `DATA_DIR/tokens.json`.
 
