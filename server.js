@@ -339,14 +339,14 @@ auth.setAdminExtra({
   html: () => {
     const q = tokens.quota(), k = kos.adminSummary();
     const bar = q.pct >= 95 ? "#c4122f" : q.pct >= 80 ? "#d97706" : "#16a34a";
-    const run = k.run ? ({ running: "分析中…", done: `已完成（${new Date(k.run.at).toISOString().slice(0, 10)}，分析 ${k.run.analysed || 0} 個封面，新增 ${k.run.addedLooks || 0} 款風格 / ${k.run.addedCovers || 0} 款封面字）`, error: "上次失敗：" + (k.run.error || "") })[k.run.state] : "本月未分析";
+    const run = k.run ? ({ running: "分析中…（約 5–10 分鐘）", done: `已完成（${new Date(k.run.at).toISOString().slice(0, 10)}，分析 ${k.run.analysed || 0} 個封面，新增 ${k.run.added || 0} 款封面字）${(k.run.problems || []).length ? "；部分類目：" + k.run.problems.join("；") : ""}`, error: "上次失敗：" + (k.run.error || "") })[k.run.state] : "本月未分析";
     return `<div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">小紅書數據額度（RapidAPI）</h2>
       <div style="height:12px;background:#eee;border-radius:99px;overflow:hidden"><div style="height:100%;width:${q.pct}%;background:${bar}"></div></div>
       <p style="margin:8px 0 0"><b>${q.used.toLocaleString()} / ${q.limit.toLocaleString()}</b> 次（${q.pct}%）· 本月尚餘 ${q.remaining.toLocaleString()} 次 ${q.fromRapid ? "· 數字來自 RapidAPI" : "· 本伺服器統計"}</p>
       ${q.pct >= 80 ? `<p class="err" style="margin-top:8px">⚠️ 本月已用 ${q.pct}%。用完後市場雷達、KOL 和 KOS 都會暫停取數據，直到下月重設或升級方案。</p>` : ""}
       <p class="muted">整個網站（市場雷達、KOL 內容工作室、KOS）共用這個額度；快取結果和 AI 修圖不計。</p></div>
-      <div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">KOS 修圖模板</h2>
-      <p>基礎模板 ${k.baseLooks} 款 · 熱門封面學到的風格 ${k.trendLooks} 款、封面字 ${k.trendCovers} 款（每月新增，不會刪除舊的）</p>
+      <div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">KOS 封面字模板</h2>
+      <p>熱門封面字模板 ${k.styles} 款（本月新增 ${k.newThisMonth} 款；每月新增，不會刪除舊的）</p>
       <p class="muted">本月：${run}${k.aiReady ? "" : " · ⚠️ 未設定 OPENAI_API_KEY，AI 修圖和模板分析暫停"}</p>
       <form method="post" action="/admin/kos/analyze"><button class="btn"${k.aiReady && !k.running ? "" : " disabled"}>立即分析本月熱門封面</button></form></div>`;
   },

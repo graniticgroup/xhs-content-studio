@@ -33,7 +33,7 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
 
   // ---------- helpers ----------
   const firstLine = (s) => String(s || "").split("\n")[0].replace(/\[话题\]#?/g, "").trim();
-  const img = (u) => (u ? "/api/img?u=" + encodeURIComponent(u) : "");
+  const img = (u) => (u ? "/api/img?v=2&u=" + encodeURIComponent(u) : ""); // v= busts browser caches of earlier failed covers
 
   function hotRow(n, i) {
     const ni = n.noteInfo || {}, ui = n.userInfo || {};
@@ -304,11 +304,12 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
   const imgFree = () => { const next = imgQueue.shift(); if (next) next(); else imgActive--; };
 
   function imgCandidates(url) {
-    const shrink = (x) => x.replace(/imageView2\/2\/w\/\d+/, "imageView2/2/w/540");
+    // Signed links (search results carry sign= / t=) break if any part changes, so only shrink unsigned ones.
+    const signed = /[?&](sign|t)=/.test(url.search);
+    const shrink = (x) => signed ? x : x.replace(/imageView2\/2\/w\/\d+/, "imageView2/2/w/540");
     const base = shrink(url.href.replace(/^https?:/, ""));
-    const list = ["https:" + base, "http:" + base];
-    if (url.href !== list[0] && url.href !== list[1]) list.push(url.href);
-    return list;
+    const list = signed ? [url.href, (url.protocol === "https:" ? "http:" : "https:") + base] : ["https:" + base, "http:" + base, url.href];
+    return [...new Set(list)];
   }
 
   function sniffImage(b) {
@@ -327,15 +328,17 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     let last = "no response";
     for (const [cand, referer] of tries) {
       try {
-        const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", accept: "image/avif,image/webp,image/jpeg,image/*;q=0.8" };
+        const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", accept: "image/webp,image/jpeg,image/png;q=0.9" };
         if (referer) headers.referer = referer;
         const r = await fetch(cand, { headers, signal: AbortSignal.timeout(10000) });
         const header = r.headers.get("content-type") || "";
         if (r.ok) {
           // The CDN labels some covers "application/octet-stream", so trust the file's own bytes.
           const buf = Buffer.from(await r.arrayBuffer());
-          const type = /^image\//.test(header) ? header : sniffImage(buf);
-          if (type && buf.length) return { type, buf };
+          // Trust the bytes over the label, and skip HEIC/AVIF: most browsers and OpenAI can't read them.
+          const type = sniffImage(buf) || (/^image\/(jpeg|png|webp|gif)/.test(header) ? header : "");
+          if (type && buf.length && !/heic|avif/.test(type)) return { type, buf };
+          if (/heic|avif/.test(type)) { last = `${r.status} ${type}`; continue; }
         }
         last = `${r.status} ${header}`;
       } catch (e) { last = e.name === "TimeoutError" ? "timeout" : e.message; }

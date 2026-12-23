@@ -177,41 +177,30 @@ module.exports = function makeKos({ radar, deepseek, tokens, HttpError, dataDir 
     return { style, draft: out, compliance: check, source: src && { title: src.title, url: src.url, cover: src.cover, type: src.type }, draftId: saved.id };
   }
 
-  // ---------- 修圖 templates ----------
-  // adj: brightness/contrast/saturation (1 = unchanged), warmth (-1…1), fade (0…0.4) for the free in-browser preview.
-  const BASE_TEMPLATES = [
-    ["base-cream", "奶油白", "柔和明亮、偏暖的奶油色調", "soft bright creamy look, warm off-white highlights, gentle low contrast", { b: 1.08, c: 0.94, s: 0.88, w: 0.25, fade: 0.08 }],
-    ["base-film", "法式膠片", "微黃復古、顆粒感的法式生活感", "French film look, slightly warm and faded, soft natural daylight", { b: 1.02, c: 1.04, s: 0.85, w: 0.35, fade: 0.12 }],
-    ["base-airy", "日系透亮", "高光通透、清爽偏冷", "airy Japanese look, bright exposure, clean cool whites, soft shadows", { b: 1.14, c: 0.92, s: 0.85, w: -0.15, fade: 0.05 }],
-    ["base-caramel", "焦糖暖調", "濃郁暖棕、適合秋冬", "rich warm caramel tones, golden light, cosy autumn-winter mood", { b: 1.0, c: 1.08, s: 1.08, w: 0.55, fade: 0 }],
-    ["base-cool", "冷調高級", "低飽和冷灰、高級質感", "cool, low-saturation, premium editorial look with crisp contrast", { b: 1.0, c: 1.1, s: 0.72, w: -0.35, fade: 0.04 }],
-    ["base-magazine", "雜誌封面", "高對比、乾淨背景、主體突出", "magazine cover look, strong contrast, clean uncluttered background, subject stands out", { b: 1.03, c: 1.18, s: 1.04, w: 0, fade: 0 }],
-    ["base-xmas", "聖誕氛圍", "紅綠暖光、節日感", "festive Christmas mood, warm fairy-light glow, rich reds and greens in the background", { b: 1.02, c: 1.06, s: 1.15, w: 0.3, fade: 0 }],
-    ["base-white", "極簡白底", "乾淨白底、產品照", "clean minimal bright white backdrop, soft even studio lighting, product-shot feel", { b: 1.16, c: 1.02, s: 0.95, w: 0, fade: 0 }],
-  ].map(([id, name, desc, prompt, adj]) => ({ id, name, desc, prompt, adj, source: "base", month: "", examples: [], share: null }));
-  const BASE_COVERS = [
-    ["cov-center", "大字置中", { layout: "center", color: "#ffffff", stroke: "#000000", band: "", weight: 900 }],
-    ["cov-band", "底部白條", { layout: "band", color: "#1a1a1a", stroke: "", band: "#ffffff", weight: 900 }],
-    ["cov-tag", "紅色標籤", { layout: "tag", color: "#ffffff", stroke: "", band: "#ff2442", weight: 900 }],
-    ["cov-note", "手寫便條", { layout: "note", color: "#1a1a1a", stroke: "", band: "#fff5c8", weight: 700 }],
-  ].map(([id, name, style]) => ({ id, name, ...style, source: "base", month: "", examples: [], share: null }));
+  // ---------- 修圖 templates: cover-text (封面字) styles learned from top covers ----------
+  // Each style says how the title text looks on the month's top covers (position, font, colours, outline,
+  // highlight box, band, marker, emoji) plus the photo look of those covers, used for the free colour preset
+  // and as the AI retouch direction. Styles are only ever added, never removed.
+  const STYLE_VERSION = 2;
+  tpl.data.styles = tpl.data.styles || [];
+  const runKey = () => `v${STYLE_VERSION}-${hkMonth()}`;
   function templates() {
-    return { templates: [...BASE_TEMPLATES, ...tpl.data.templates], coverStyles: [...BASE_COVERS, ...tpl.data.coverStyles], lastRun: tpl.data.runs[hkMonth()] || null, aiReady: !!OPENAI_KEY, photoCost: PHOTO_COST };
+    const styles = tpl.data.styles.slice().sort((a, b) => (b.month || "").localeCompare(a.month || "") || (b.share || 0) - (a.share || 0));
+    return { styles, lastRun: tpl.data.runs[runKey()] || null, running: !!running, aiReady: !!OPENAI_KEY, photoCost: PHOTO_COST, month: hkMonth() };
   }
-  const findTemplate = (id) => templates().templates.find((t) => t.id === id);
+  const findTemplate = (id) => tpl.data.styles.find((t) => t.id === id);
 
   // ---------- 修圖 AI retouch ----------
   async function retouch(b, user) {
     if (!OPENAI_KEY) throw new HttpError(503, "AI 修圖未設定（缺少 OpenAI key），請聯絡管理員。可以先用免費的快速調色。");
-    const t = findTemplate(b.templateId);
-    if (!t) throw new HttpError(400, "請選擇模板");
+    const t = findTemplate(b.templateId) || { name: "小紅書自然光", photo: { prompt: "bright, natural, clean Xiaohongshu look with soft daylight and tidy background" } };
     const quality = b.quality === "high" ? "high" : "standard";
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ""));
     if (!m) throw new HttpError(400, "請先拍照或上載相片");
     const buf = Buffer.from(m[2], "base64");
     if (buf.length > 6e6) throw new HttpError(413, "相片太大，請用較細的相片");
     if (user && !tokens.isUnlimited(user) && tokens.balance(user).total < PHOTO_COST[quality]) throw new HttpError(402, `Token 不足：AI 修圖需 ${PHOTO_COST[quality]} tokens。`);
-    const prompt = `Retouch this photo for a Xiaohongshu (RED) post. Style: ${t.name} — ${t.prompt}.
+    const prompt = `Retouch this photo for a Xiaohongshu (RED) post. Match the photo look of this month's top covers in the style "${t.name}": ${(t.photo && t.photo.prompt) || "bright natural light, clean background"}.
 Keep every product exactly as it is: same shape, colour, material, texture, logo, printed text and packaging. Do not add, remove, replace or redraw any product, and do not change any text that is on the products.
 Only adjust lighting, exposure, colour grading, background tidiness and depth of field, and keep a vertical 3:4-friendly composition with the product as the clear subject.
 Keep any people looking natural and like themselves. Do not add new text, stickers, logos or watermarks.`;
@@ -241,7 +230,7 @@ Keep any people looking natural and like themselves. Do not add new text, sticke
     return { image: "data:image/jpeg;base64," + b64, template: t.name, quality };
   }
 
-  // ---------- monthly template analysis (adds new looks, never removes) ----------
+  // ---------- monthly cover-text analysis (adds new styles, never removes) ----------
   async function vision(images, instruction) {
     const content = [{ type: "text", text: instruction }, ...images.map((im) => ({ type: "image_url", image_url: { url: `data:${im.type};base64,${im.buf.toString("base64")}`, detail: "low" } }))];
     const r = await fetch(`${OPENAI_BASE}/chat/completions`, {
@@ -257,73 +246,82 @@ Keep any people looking natural and like themselves. Do not add new text, sticke
   const rawUrl = (proxied) => { try { return new URL(proxied, "http://x").searchParams.get("u") || ""; } catch { return ""; } };
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
   const COLOR = /^#[0-9a-f]{6}$/i;
+  const col = (v, d = "") => (COLOR.test(String(v || "")) ? String(v).toLowerCase() : d);
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
+  function cleanStyle(t, category, examples, month) {
+    const p = t.photo || {}, a = p.adj || {};
+    return {
+      id: "s" + month.replace("-", "") + Math.random().toString(36).slice(2, 7),
+      name: String(t.name || "熱門封面字").slice(0, 8), desc: String(t.desc || "").slice(0, 30), sample: String(t.sample || "").replace(/\s+/g, " ").slice(0, 16),
+      position: pick(t.position, ["top", "center", "bottom"], "center"), align: pick(t.align, ["center", "left"], "center"),
+      font: pick(t.font, ["sans", "serif", "handwrite", "rounded"], "sans"), weight: Math.round(num(t.weight, 400, 900, 900) / 100) * 100,
+      size: pick(t.size, ["s", "m", "l", "xl"], "l"), color: col(t.color, "#ffffff"), color2: col(t.color2), stroke: col(t.stroke), strokeWidth: num(t.strokeWidth, 0, 0.25, 0.1),
+      shadow: !!t.shadow, box: col(t.box), band: col(t.band), marker: col(t.marker), rotate: num(t.rotate, -8, 8, 0), deco: String(t.deco || "").slice(0, 4),
+      photo: { prompt: String(p.prompt || "").slice(0, 300), adj: { b: num(a.b, 0.85, 1.25, 1), c: num(a.c, 0.8, 1.3, 1), s: num(a.s, 0.5, 1.4, 1), w: num(a.w, -1, 1, 0), fade: num(a.fade, 0, 0.3, 0) } },
+      source: "trend", month, lastSeen: month, category, examples, share: num(t.share, 0, 1, null),
+    };
+  }
 
   let running = null;
   function analyzeMonth({ force = false } = {}) {
     if (!OPENAI_KEY) throw new HttpError(503, "未設定 OPENAI_API_KEY");
-    const month = hkMonth();
+    const month = hkMonth(), key = runKey();
     if (running) return { started: false, state: "running" };
-    if (!force && tpl.data.runs[month] && tpl.data.runs[month].state === "done") return { started: false, state: "done" };
-    tpl.data.runs[month] = { state: "running", at: new Date().toISOString() }; tpl.save();
+    if (!force && tpl.data.runs[key] && tpl.data.runs[key].state === "done") return { started: false, state: "done" };
+    tpl.data.runs[key] = { state: "running", at: new Date().toISOString() }; tpl.save();
     running = (async () => {
-      const looks = [], covers = [];
+      const found = [];
       let analysed = 0;
+      const problems = [];
       for (const c of CATS) {
         try {
           const d = await categoryPosts(c, { days: 30, sort: "engagement", pages: 2 });
-          const picks = d.rows.filter((r) => r.cover).slice(0, 12);
           const imgs = [];
-          for (const r of picks) {
-            try { const u = rawUrl(r.cover); const im = await radar.fetchImage(new URL(u)); imgs.push({ ...im, url: u }); } catch {}
+          for (const r of d.rows.filter((x) => x.cover).slice(0, 14)) {
+            if (imgs.length >= 12) break;
+            try { const u = rawUrl(r.cover); const im = await radar.fetchImage(new URL(u)); if (/^image\/(jpeg|png|webp|gif)$/.test(im.type)) imgs.push({ ...im, url: u }); } catch {}
           }
-          if (imgs.length < 4) continue;
+          if (imgs.length < 4) { problems.push(`${c}: 只取得 ${imgs.length} 個封面`); continue; }
           analysed += imgs.length;
-          const out = await vision(imgs, `These are the ${imgs.length} most-engaged Xiaohongshu post covers this month in the category "${SEED[c]}", numbered 0-${imgs.length - 1} in order.
-Group them by visual editing style (colour grade, lighting, background) and separately by cover-text layout. Return JSON:
-{"looks":[{"name":"2-5 Traditional Chinese characters","desc":"≤ 18 Traditional Chinese characters","prompt":"English retouch instruction describing colour grade, lighting and background only","adj":{"b":0.85-1.25,"c":0.8-1.3,"s":0.5-1.4,"w":-1..1,"fade":0-0.3},"covers":[indexes],"share":0-1}],
- "texts":[{"name":"2-5 Traditional Chinese characters","layout":"center|band|tag|note|top","color":"#rrggbb","stroke":"#rrggbb or empty","band":"#rrggbb or empty","weight":400-900,"covers":[indexes],"share":0-1}]}
-2-4 looks and 1-3 text layouts, only styles used by at least 2 covers. share = fraction of these covers using it. adj approximates the look with brightness, contrast, saturation, warmth and fade.`);
-          for (const l of out.looks || []) looks.push({ ...l, category: c, examples: (l.covers || []).map((i) => imgs[i] && imgs[i].url).filter(Boolean).slice(0, 3) });
-          for (const t of out.texts || []) covers.push({ ...t, category: c, examples: (t.covers || []).map((i) => imgs[i] && imgs[i].url).filter(Boolean).slice(0, 3) });
-        } catch (e) { console.error("KOS template analysis", c, e.message); }
+          const out = await vision(imgs, `These are ${imgs.length} of this month's most-engaged Xiaohongshu post covers in the category "${SEED[c]}", numbered 0-${imgs.length - 1} in order.
+Study the TITLE TEXT printed on the covers (封面字): position, font feel, size, colours, outline, shadow, highlight boxes behind each line, full-width bands, marker-pen underline highlights, small rotation, emoji. Ignore covers with no text.
+Group covers whose cover text is styled the same way, and return JSON:
+{"styles":[{"name":"2-5 Traditional Chinese characters naming the text style, e.g. 黃字黑邊 / 手寫便條 / 白底黑字條","desc":"≤ 18 Traditional Chinese characters","sample":"the actual main title words on one of these covers (≤ 12 characters)",
+"position":"top|center|bottom","align":"center|left","font":"sans|serif|handwrite|rounded","weight":400-900,"size":"s|m|l|xl",
+"color":"#rrggbb main text colour","color2":"#rrggbb colour of a second, emphasised line, or empty","stroke":"#rrggbb outline or empty","strokeWidth":0-0.25,"shadow":true|false,
+"box":"#rrggbb rectangle behind each line or empty","band":"#rrggbb full-width bar behind the text or empty","marker":"#rrggbb highlighter under the text or empty","rotate":-8..8,"deco":"one emoji used with the title, or empty",
+"photo":{"prompt":"English: the photo look of these covers (lighting, colour grade, background) for a retouch","adj":{"b":0.85-1.25,"c":0.8-1.3,"s":0.5-1.4,"w":-1..1,"fade":0-0.3}},
+"covers":[indexes],"share":0-1}]}
+Return 2-4 styles, each used by at least 2 covers; share = fraction of these covers using it.`);
+          for (const t of out.styles || []) found.push(cleanStyle(t, c, (t.covers || []).map((i) => imgs[i] && imgs[i].url).filter(Boolean).slice(0, 3), month));
+        } catch (e) { problems.push(`${c}: ${e.message}`); console.error("KOS template analysis", c, e.message); }
       }
-      // Decide which looks are new; similar ones only refresh "last seen". Nothing is removed.
-      const existing = templates();
-      const dedupe = async (cands, have, kind) => {
-        if (!cands.length) return [];
-        const out = await deepseek("You compare visual styles. Reply with JSON only.",
-          `Existing ${kind}:\n${have.map((h, i) => `${i}. ${h.name} — ${h.desc || h.layout || ""}`).join("\n") || "(none)"}\n\nCandidates:\n${cands.map((x, i) => `${i}. ${x.name} — ${x.desc || x.layout || ""} [${x.category}]`).join("\n")}\n\nReturn {"add":[candidate indexes that are clearly different from every existing one AND from each other (keep the one with more examples)],"same":[{"cand":i,"existing":j}]}.`, 0);
-        for (const s of out.same || []) { const h = have[s.existing]; if (h && h.source !== "base") h.lastSeen = month; }
-        return (out.add || []).map((i) => cands[i]).filter(Boolean);
-      };
-      const newLooks = await dedupe(looks, existing.templates, "looks").catch(() => []);
-      const newCovers = await dedupe(covers, existing.coverStyles, "cover text layouts").catch(() => []);
-      for (const l of newLooks.slice(0, 8)) {
-        const a = l.adj || {};
-        tpl.data.templates.push({ id: "t" + month.replace("-", "") + Math.random().toString(36).slice(2, 6), name: String(l.name || "熱門風格").slice(0, 8), desc: String(l.desc || "").slice(0, 30),
-          prompt: String(l.prompt || "").slice(0, 300) || "match the colour grade and lighting of top Xiaohongshu covers",
-          adj: { b: num(a.b, 0.85, 1.25, 1), c: num(a.c, 0.8, 1.3, 1), s: num(a.s, 0.5, 1.4, 1), w: num(a.w, -1, 1, 0), fade: num(a.fade, 0, 0.3, 0) },
-          source: "trend", month, lastSeen: month, category: l.category, examples: l.examples, share: num(l.share, 0, 1, null) });
+      if (!analysed) throw new Error("沒有取得任何熱門封面（" + (problems[0] || "小紅書數據暫時失敗") + "），6 小時後會自動再試");
+      // Add only styles that are new; similar ones just get "seen again this month".
+      const have = tpl.data.styles;
+      const desc = (x) => `${x.name} — ${x.desc}; ${x.position}/${x.font}/${x.color}${x.stroke ? " outline " + x.stroke : ""}${x.box ? " box " + x.box : ""}${x.band ? " band " + x.band : ""}${x.marker ? " marker " + x.marker : ""}`;
+      let add = found.map((_, i) => i);
+      if (found.length) {
+        const out = await deepseek("You compare cover-text styles. Reply with JSON only.",
+          `Existing styles:\n${have.map((h, i) => `${i}. ${desc(h)}`).join("\n") || "(none)"}\n\nCandidates:\n${found.map((x, i) => `${i}. ${desc(x)} [${x.category}, share ${x.share}]`).join("\n")}\n\nReturn {"add":[candidate indexes clearly different from every existing style AND from each other — of near-duplicates keep the one with the higher share],"same":[{"cand":i,"existing":j}]}.`, 0).catch(() => null);
+        if (out) {
+          add = (out.add || []).filter((i) => found[i]);
+          for (const sm of out.same || []) { const h = have[sm.existing]; if (h) h.lastSeen = month; }
+        }
       }
-      for (const t of newCovers.slice(0, 4)) {
-        tpl.data.coverStyles.push({ id: "c" + month.replace("-", "") + Math.random().toString(36).slice(2, 6), name: String(t.name || "熱門封面字").slice(0, 8),
-          layout: ["center", "band", "tag", "note", "top"].includes(t.layout) ? t.layout : "center", color: COLOR.test(t.color) ? t.color : "#ffffff",
-          stroke: COLOR.test(t.stroke) ? t.stroke : "", band: COLOR.test(t.band) ? t.band : "", weight: num(t.weight, 400, 900, 900),
-          source: "trend", month, lastSeen: month, category: t.category, examples: t.examples, share: num(t.share, 0, 1, null) });
-      }
-      if (!analysed) throw new Error("沒有取得任何熱門封面（小紅書數據暫時失敗），6 小時後會自動再試");
-      tpl.data.runs[month] = { state: "done", at: new Date().toISOString(), analysed, addedLooks: newLooks.slice(0, 8).length, addedCovers: newCovers.slice(0, 4).length };
+      const added = add.slice(0, 16).map((i) => found[i]);
+      tpl.data.styles.push(...added);
+      tpl.data.runs[key] = { state: "done", at: new Date().toISOString(), analysed, added: added.length, problems: problems.slice(0, 4) };
       tpl.save();
-    })().catch((e) => { tpl.data.runs[month] = { state: "error", at: new Date().toISOString(), error: e.message }; tpl.save(); }).finally(() => { running = null; });
+    })().catch((e) => { tpl.data.runs[key] = { state: "error", at: new Date().toISOString(), error: e.message }; tpl.save(); }).finally(() => { running = null; });
     return { started: true, state: "running" };
   }
   function startMonthly() {
-    const tick = () => { try { if (OPENAI_KEY && !running) { const r = tpl.data.runs[hkMonth()]; if (!r || r.state === "error" && Date.now() - Date.parse(r.at) > 6 * 3600000) analyzeMonth({}); } } catch (e) { console.error(e.message); } };
-    setTimeout(tick, 60000); setInterval(tick, 6 * 3600000).unref();
+    const tick = () => { try { if (OPENAI_KEY && !running) { const r = tpl.data.runs[runKey()]; if (!r || (r.state === "error" && Date.now() - Date.parse(r.at) > 6 * 3600000)) analyzeMonth({}); } } catch (e) { console.error(e.message); } };
+    setTimeout(tick, 60000); setInterval(tick, 3600000).unref();
   }
   function adminSummary() {
-    const t = templates();
-    return { trendLooks: tpl.data.templates.length, trendCovers: tpl.data.coverStyles.length, baseLooks: BASE_TEMPLATES.length, run: t.lastRun, aiReady: !!OPENAI_KEY, running: !!running };
+    return { styles: tpl.data.styles.length, newThisMonth: tpl.data.styles.filter((x) => x.month === hkMonth()).length, run: tpl.data.runs[runKey()] || null, aiReady: !!OPENAI_KEY, running: !!running };
   }
 
   return { CATS, status, trend, cloud, longtail, getProfile, saveProfile, listDrafts, deleteDraft, imitate, compliance, templates, retouch, analyzeMonth, startMonthly, adminSummary, PHOTO_COST };

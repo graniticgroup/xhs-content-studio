@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>KOS 銷售內容 · XHS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&family=LXGW+WenKai+TC:wght@700&family=M+PLUS+Rounded+1c:wght@800&display=swap">
 <style>
 :root{color-scheme:light dark;
   --bg:light-dark(#faf7f4,#121212);--card:light-dark(#fff,#1c1b1b);--panel:light-dark(#f3ede6,#262423);--line:light-dark(#eae3dc,#2e2c2b);
@@ -107,6 +107,14 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mu
 .ex img{width:48px;height:64px;object-fit:cover;border-radius:6px;background:var(--panel)}
 .hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+@media (min-width:520px){.sgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sty{display:flex;flex-direction:column;gap:6px;background:var(--card);border:2px solid transparent;border-radius:14px;padding:6px;text-align:left;position:relative}
+.sty[aria-pressed="true"]{border-color:var(--red)}
+.sty canvas{width:100%;aspect-ratio:3/4;border-radius:10px;background:var(--panel);display:block}
+.sty b{font-size:13px;padding:0 4px}
+.sty small{font-size:11.5px;color:var(--mute);padding:0 4px 4px;line-height:1.35}
+.sty .new{position:absolute;top:10px;right:10px;background:var(--red);color:#fff;font-size:10px;border-radius:5px;padding:1px 5px}
 /* 長尾詞 */
 .grp{margin-top:12px}
 .kw{border-radius:8px;padding:6px 10px;font-size:13px;border:1px solid var(--line);background:var(--bg);min-height:34px}
@@ -189,16 +197,16 @@ nav.tabs button[aria-selected="true"]{color:var(--red);font-weight:700}
       <button class="btn ghost sm" id="dlBtn" disabled>下載相片</button>
       <button class="btn ghost sm" id="resetAi" hidden>取消 AI 效果</button>
     </div>
-    <div class="between" style="margin-top:18px"><h2>熱門風格模板</h2><span class="muted" id="tplCount"></span></div>
-    <div class="tgrid" id="tgrid"></div>
+    <div class="card">
+      <label class="f" style="margin-top:0">封面字（最多 2 行，用空格分行）<input id="coverText" maxlength="24" placeholder="例如：聖誕送禮 不踩雷"></label>
+      <div class="row" style="margin-top:10px"><button class="pill" id="noText" aria-pressed="false">不加字</button><button class="pill" id="toneBtn" aria-pressed="true">套用熱門色調（免費）</button></div>
+    </div>
+    <div class="between" style="margin-top:18px"><h2>熱門封面字模板</h2><span class="muted" id="tplCount"></span></div>
+    <p class="muted" style="margin:4px 0 0">每月分析 8 個類目最多互動的封面，學它們的封面字寫法。點一個套用到你的相片。</p>
+    <div class="sgrid" id="tgrid"></div>
     <div class="tinfo" id="tinfo"></div>
     <div class="card">
-      <h2>封面字</h2>
-      <label class="f">文字（最多 2 行，用空格分行）<input id="coverText" maxlength="24" placeholder="例如：聖誕送禮不踩雷"></label>
-      <div class="tags" id="coverStyles" style="margin-top:10px"></div>
-    </div>
-    <div class="card">
-      <p style="margin:0;font-size:13px;line-height:1.6;color:var(--mute)">揀模板會即時免費調色。想要更自然的光線和背景，可以用 AI 精修。AI 只調光線、色調和背景，<b style="color:var(--ink)">不會改變產品的顏色、形狀和質感</b>。</p>
+      <p style="margin:0;font-size:13px;line-height:1.6;color:var(--mute)">想要更自然的光線和背景，可以用 AI 精修（參考所選模板那批熱門封面的色調）。AI 只調光線、色調和背景，<b style="color:var(--ink)">不會改變產品的顏色、形狀和質感</b>。</p>
       <div class="row" style="margin-top:10px" role="group" aria-label="AI 質素"><button class="pill" data-q="standard" aria-pressed="true">標準</button><button class="pill" data-q="high" aria-pressed="false">高清</button></div>
       <button class="btn wide" id="aiBtn" style="margin-top:10px" disabled>AI 精修</button>
       <div id="aiErr"></div>
@@ -418,46 +426,93 @@ $("#result").addEventListener("click", async (e) => {
 /* ---------- 修圖 ---------- */
 const out = $("#out"), octx = out.getContext("2d");
 const W = 1080, H = 1440;
-const P = { src: null, adjCache: {}, ai: null, before: false, tplId: store.get("tpl", "base-cream"), coverId: store.get("cover", "cov-center"), q: "standard", T: null };
-async function loadTemplates() {
-  if (P.T) return;
+const P = { src: null, adjCache: {}, ai: null, before: false, tplId: store.get("style", ""), noText: false, tone: true, q: "standard", T: null };
+const FONT = { sans: '"Noto Sans TC","PingFang HK",sans-serif', serif: '"Noto Serif TC","Songti TC",serif', handwrite: '"LXGW WenKai TC","Noto Sans TC",cursive', rounded: '"M PLUS Rounded 1c","Noto Sans TC",sans-serif' };
+const SIZE = { s: 0.075, m: 0.1, l: 0.125, xl: 0.155 };
+async function loadTemplates(force) {
+  if (P.T && !force) return;
   try { P.T = await api("/api/kos/templates"); } catch (e) { $("#tgrid").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
-  renderTemplates(); renderCoverStyles(); updateAiBtn();
+  if (!P.T.styles.find((t) => t.id === P.tplId)) P.tplId = P.T.styles[0] ? P.T.styles[0].id : "";
+  renderTemplates(); updateAiBtn(); render();
+  if (P.T.running) setTimeout(() => loadTemplates(true), 30000);
 }
-const css = (a) => `brightness(${a.b}) contrast(${a.c}) saturate(${a.s}) sepia(${Math.max(0, a.w) * 0.35 + a.fade})${a.w < 0 ? ` hue-rotate(${a.w * 12}deg)` : ""}`;
+function curT() { return P.T && P.T.styles.find((t) => t.id === P.tplId); }
+function splitLines(text) {
+  const parts = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length > 1) { const h = Math.ceil(parts.length / 2); return [parts.slice(0, h).join(" "), parts.slice(h).join(" ")]; }
+  const t = parts[0] || ""; return t.length > 8 ? [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] : [t];
+}
+// Draws cover text in a learned style onto any canvas size.
+function drawStyle(ctx, w, h, st, text) {
+  if (!st || !text) return;
+  const lines = splitLines(text);
+  if (st.deco && !text.includes(st.deco)) lines[lines.length - 1] += st.deco;
+  const longest = Math.max(...lines.map((l) => [...l].length), 1);
+  const px = Math.max(12, Math.min(SIZE[st.size] * w, (w * 0.84) / longest));
+  ctx.save(); ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.font = `${st.weight || 900} ${px}px ${FONT[st.font] || FONT.sans}`;
+  ctx.textAlign = st.align === "left" ? "left" : "center";
+  const lh = px * (st.box ? 1.42 : 1.22), total = lh * lines.length;
+  const y0 = (st.position === "top" ? h * 0.1 + lh / 2 : st.position === "bottom" ? h * 0.88 - total + lh / 2 : h / 2 - total / 2 + lh / 2);
+  const x = st.align === "left" ? w * 0.08 : w / 2;
+  if (st.rotate) { ctx.translate(w / 2, h / 2); ctx.rotate((st.rotate * Math.PI) / 180); ctx.translate(-w / 2, -h / 2); }
+  if (st.band) { ctx.fillStyle = st.band; ctx.fillRect(0, y0 - lh / 2 - px * 0.35, w, total + px * 0.7); }
+  lines.forEach((l, i) => {
+    const y = y0 + i * lh, tw = ctx.measureText(l).width, left = st.align === "left" ? x : x - tw / 2;
+    if (st.box) { ctx.fillStyle = st.box; const pad = px * 0.22; ctx.beginPath(); (ctx.roundRect ? ctx.roundRect(left - pad, y - px * 0.62, tw + pad * 2, px * 1.24, px * 0.12) : ctx.rect(left - pad, y - px * 0.62, tw + pad * 2, px * 1.24)); ctx.fill(); }
+    if (st.marker) { ctx.fillStyle = st.marker; ctx.globalAlpha = 0.85; ctx.fillRect(left - px * 0.08, y + px * 0.05, tw + px * 0.16, px * 0.42); ctx.globalAlpha = 1; }
+    if (st.shadow) { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = px * 0.25; ctx.shadowOffsetY = px * 0.04; }
+    if (st.stroke) { ctx.strokeStyle = st.stroke; ctx.lineWidth = px * (st.strokeWidth || 0.1) * 2; ctx.strokeText(l, x, y); }
+    ctx.fillStyle = i > 0 && st.color2 ? st.color2 : st.color || "#fff"; ctx.fillText(l, x, y);
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  });
+  ctx.restore();
+}
+const proxied = (u) => "/api/img?v=2&u=" + encodeURIComponent(u);
+const imgCache = {};
+function loadImg(src) { return imgCache[src] || (imgCache[src] = new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; })); }
+function coverDraw(ctx, im, w, h) {
+  const r = w / h, ir = im.naturalWidth / im.naturalHeight; let sw = im.naturalWidth, sh = im.naturalHeight, sx = 0, sy = 0;
+  if (ir > r) { sw = sh * r; sx = (im.naturalWidth - sw) / 2; } else { sh = sw / r; sy = (im.naturalHeight - sh) / 2; }
+  ctx.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
+}
 function renderTemplates() {
-  const ts = P.T.templates, month = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7);
-  const trend = ts.filter((t) => t.source === "trend").length;
-  $("#tplCount").textContent = trend ? `熱門封面學到 ${trend} 款 + 基礎 ${ts.length - trend} 款` : `基礎 ${ts.length} 款 · 熱門風格每月新增`;
-  $("#tgrid").innerHTML = ts.map((t) => {
+  const ts = P.T.styles, run = P.T.lastRun;
+  $("#tplCount").textContent = ts.length ? `${ts.length} 款` : "";
+  if (!ts.length) {
+    $("#tgrid").innerHTML = `<div class="card empty" style="grid-column:1/-1">${P.T.running || (run && run.state === "running") ? "正在分析本月熱門封面的封面字…（約 5–10 分鐘，完成後自動出現）" : run && run.state === "error" ? "本月封面字分析暫時失敗，系統稍後會自動再試。" : !P.T.aiReady ? "封面字模板需要管理員設定 OpenAI key。" : "封面字模板準備中。"}<br><span class="muted">未有模板時，仍可上載相片、加字和下載。</span></div>`;
+    $("#tinfo").innerHTML = ""; return;
+  }
+  $("#tgrid").innerHTML = ts.map((t) => `<button class="sty" data-t="${esc(t.id)}" aria-pressed="${t.id === P.tplId}">${t.month === P.T.month ? `<span class="new">本月新增</span>` : ""}<canvas width="240" height="320" aria-hidden="true"></canvas><b>${esc(t.name)}</b><small>${esc(t.category || "")}${t.share ? ` · ${Math.round(t.share * 100)}% 熱門封面` : ""}</small></button>`).join("");
+  $$("#tgrid .sty").forEach(async (b) => {
+    const t = ts.find((x) => x.id === b.dataset.t), c = b.querySelector("canvas"), x = c.getContext("2d");
+    x.fillStyle = "#d9cfc4"; x.fillRect(0, 0, 240, 320);
     const ex = t.examples && t.examples[0];
-    const bg = ex ? `background-image:url('/api/img?u=${encodeURIComponent(ex)}');filter:${css(t.adj)}` : `background:linear-gradient(135deg,#efe6dc,#c9b7a3);filter:${css(t.adj)}`;
-    return `<button class="tpl" data-t="${esc(t.id)}" aria-pressed="${t.id === P.tplId}">${t.source === "trend" && t.month === month ? `<span class="new">本月新增</span>` : ""}<span class="sw" style="${bg}"></span>${esc(t.name)}</button>`;
-  }).join("");
+    const im = ex ? await loadImg(proxied(ex)) : null;
+    if (im) { coverDraw(x, im, 240, 320); x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(0, 0, 240, 320); }
+    drawStyle(x, 240, 320, t, t.sample || "封面字示範");
+  });
   showTplInfo();
 }
-function curT() { return (P.T && P.T.templates.find((t) => t.id === P.tplId)) || (P.T && P.T.templates[0]); }
 function showTplInfo() {
-  const t = curT(); if (!t) return;
-  $("#tinfo").innerHTML = `<b style="color:var(--ink)">${esc(t.name)}</b> · ${esc(t.desc || "")}${t.source === "trend" ? ` · ${esc(t.category || "")}熱門封面${t.share ? `（${Math.round(t.share * 100)}% 使用）` : ""}，${esc(t.month)} 發現` : " · 基礎模板"}
-    ${t.examples && t.examples.length ? `<div class="ex">${t.examples.map((u) => `<img src="/api/img?u=${encodeURIComponent(u)}" alt="參考封面" loading="lazy" onerror="this.remove()">`).join("")}</div>` : ""}`;
+  const t = curT(); if (!t) { $("#tinfo").innerHTML = ""; return; }
+  $("#tinfo").innerHTML = `<b style="color:var(--ink)">${esc(t.name)}</b> · ${esc(t.desc || "")} · ${esc(t.category || "")}熱門封面，${esc(t.month)} 發現${t.sample ? `（原句：「${esc(t.sample)}」）` : ""}
+    ${t.examples && t.examples.length ? `<div class="ex">${t.examples.map((u) => `<img src="${proxied(u)}" alt="參考封面" loading="lazy" onerror="this.remove()">`).join("")}</div>` : ""}`;
 }
 $("#tgrid").addEventListener("click", (e) => {
   const b = e.target.closest("[data-t]"); if (!b) return;
-  P.tplId = b.dataset.t; store.set("tpl", P.tplId); P.ai = null; P.before = false;
+  P.tplId = b.dataset.t; store.set("style", P.tplId); P.ai = null; P.before = false;
   $$("#tgrid [data-t]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); showTplInfo(); render();
 });
-function renderCoverStyles() {
-  $("#coverStyles").innerHTML = `<button class="chip" data-cv="" aria-pressed="${!P.coverId}">不加字</button>` + P.T.coverStyles.map((c) => `<button class="chip" data-cv="${esc(c.id)}" aria-pressed="${c.id === P.coverId}">${esc(c.name)}${c.source === "trend" ? " ✦" : ""}</button>`).join("");
-}
-$("#coverStyles").addEventListener("click", (e) => { const b = e.target.closest("[data-cv]"); if (!b) return; P.coverId = b.dataset.cv; store.set("cover", P.coverId); $$("#coverStyles [data-cv]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); render(); });
 $("#coverText").addEventListener("input", () => render());
+$("#noText").onclick = () => { P.noText = !P.noText; $("#noText").setAttribute("aria-pressed", String(P.noText)); render(); };
+$("#toneBtn").onclick = () => { P.tone = !P.tone; $("#toneBtn").setAttribute("aria-pressed", String(P.tone)); render(); };
 $$("[data-q]").forEach((b) => b.addEventListener("click", () => { P.q = b.dataset.q; $$("[data-q]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); updateAiBtn(); }));
 function updateAiBtn() {
   const btn = $("#aiBtn"), cost = P.T ? P.T.photoCost[P.q] : (P.q === "high" ? 15 : 5);
   btn.dataset.cost = cost; btn.textContent = P.q === "high" ? "AI 精修（高清）" : "AI 精修";
   btn.disabled = !P.src || (P.T && !P.T.aiReady);
-  if (P.T && !P.T.aiReady) $("#aiErr").innerHTML = `<div class="note">AI 修圖暫未開放（管理員未設定）。可以先用免費的模板調色。</div>`;
+  if (P.T && !P.T.aiReady) $("#aiErr").innerHTML = `<div class="note">AI 修圖暫未開放（管理員未設定）。</div>`;
 }
 
 function loadFile(file) {
@@ -465,28 +520,25 @@ function loadFile(file) {
   const url = URL.createObjectURL(file), im = new Image();
   im.onload = () => {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
-    const x = c.getContext("2d"), r = 3 / 4, ir = im.naturalWidth / im.naturalHeight;
-    let sw = im.naturalWidth, sh = im.naturalHeight, sx = 0, sy = 0;
-    if (ir > r) { sw = sh * r; sx = (im.naturalWidth - sw) / 2; } else { sh = sw / r; sy = (im.naturalHeight - sh) / 2; }
-    x.drawImage(im, sx, sy, sw, sh, 0, 0, W, H);
+    coverDraw(c.getContext("2d"), im, W, H);
     URL.revokeObjectURL(url);
     P.src = c; P.adjCache = {}; P.ai = null; P.before = false;
     $("#stagePh").hidden = true; $("#beforeBtn").disabled = $("#dlBtn").disabled = false;
     updateAiBtn(); render();
     $("#stage").scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  im.onerror = () => { URL.revokeObjectURL(url); errBox($("#aiErr"), "讀不到這張相片，請換一張"); };
+  im.onerror = () => { URL.revokeObjectURL(url); errBox($("#aiErr"), "讀不到這張相片，請換一張（HEIC 相片請先在手機轉成 JPG）"); };
   im.src = url;
 }
 $("#camIn").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
 $("#fileIn").addEventListener("change", (e) => { loadFile(e.target.files[0]); e.target.value = ""; });
 
-// Free in-browser colour preset: brightness, contrast, saturation, warmth, fade.
+// Free in-browser colour preset from the style's cover photos: brightness, contrast, saturation, warmth, fade.
 function adjusted(t) {
   if (P.adjCache[t.id]) return P.adjCache[t.id];
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d"); x.drawImage(P.src, 0, 0);
-  const img = x.getImageData(0, 0, W, H), d = img.data, a = t.adj || {};
+  const img = x.getImageData(0, 0, W, H), d = img.data, a = (t.photo && t.photo.adj) || {};
   const b = a.b ?? 1, ct = a.c ?? 1, s = a.s ?? 1, w = (a.w ?? 0) * 18, f = a.fade ?? 0;
   for (let i = 0; i < d.length; i += 4) {
     let r = d[i] * b, g = d[i + 1] * b, bl = d[i + 2] * b;
@@ -499,44 +551,19 @@ function adjusted(t) {
   x.putImageData(img, 0, 0);
   return (P.adjCache[t.id] = c);
 }
-function wrapLines(text) { const parts = String(text || "").trim().split(/\s+/).filter(Boolean); if (parts.length > 1) return [parts.slice(0, Math.ceil(parts.length / 2)).join(" "), parts.slice(Math.ceil(parts.length / 2)).join(" ")]; const t = parts[0] || ""; return t.length > 9 ? [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))] : [t]; }
-function drawCover(ctx) {
-  const txt = $("#coverText").value.trim(); if (!txt || !P.coverId || !P.T) return;
-  const st = P.T.coverStyles.find((c) => c.id === P.coverId); if (!st) return;
-  const lines = wrapLines(txt), longest = Math.max(...lines.map((l) => l.length), 1);
-  ctx.save(); ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-  const font = (px) => `${st.weight || 900} ${px}px "Noto Sans TC","PingFang HK",sans-serif`;
-  if (st.layout === "center" || st.layout === "top") {
-    const px = Math.min(150, Math.floor(900 / longest)); ctx.font = font(px); ctx.textAlign = "center";
-    const y0 = st.layout === "top" ? 140 + px / 2 : H / 2 - ((lines.length - 1) * px * 1.2) / 2;
-    lines.forEach((l, i) => { const y = y0 + i * px * 1.2; if (st.band) { const w = ctx.measureText(l).width + 60; ctx.fillStyle = st.band; ctx.fillRect(W / 2 - w / 2, y - px * 0.62, w, px * 1.24); } if (st.stroke) { ctx.strokeStyle = st.stroke; ctx.lineWidth = px / 9; ctx.strokeText(l, W / 2, y); } else if (!st.band) { ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 24; } ctx.fillStyle = st.color; ctx.fillText(l, W / 2, y); ctx.shadowBlur = 0; });
-  } else if (st.layout === "band") {
-    const px = Math.min(96, Math.floor(940 / longest)); ctx.font = font(px); ctx.textAlign = "left";
-    const h = lines.length * px * 1.25 + 80; ctx.fillStyle = st.band || "#fff"; ctx.fillRect(0, H - h, W, h);
-    ctx.fillStyle = st.color; lines.forEach((l, i) => ctx.fillText(l, 60, H - h + 40 + px * 0.62 + i * px * 1.25));
-  } else if (st.layout === "tag") {
-    const px = Math.min(92, Math.floor(860 / longest)); ctx.font = font(px); ctx.textAlign = "left";
-    lines.forEach((l, i) => { const y = H - 120 - (lines.length - 1 - i) * (px * 1.45); const w = ctx.measureText(l).width + 56; ctx.fillStyle = st.band || "#ff2442"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(56, y - px * 0.68, w, px * 1.36, 14) : ctx.rect(56, y - px * 0.68, w, px * 1.36); ctx.fill(); ctx.fillStyle = st.color; ctx.fillText(l, 84, y); });
-  } else {
-    const px = Math.min(76, Math.floor(560 / longest)); ctx.font = font(px); ctx.textAlign = "left";
-    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 70, h = lines.length * px * 1.35 + 60;
-    ctx.translate(W - w - 60, 150); ctx.rotate(0.05); ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 20; ctx.fillStyle = st.band || "#fff5c8"; ctx.fillRect(0, 0, w, h); ctx.shadowBlur = 0;
-    ctx.fillStyle = st.color; lines.forEach((l, i) => ctx.fillText(l, 35, 30 + px * 0.68 + i * px * 1.35));
-  }
-  ctx.restore();
-}
+const DEFAULT_STYLE = { position: "center", align: "center", font: "sans", weight: 900, size: "l", color: "#ffffff", stroke: "#000000", strokeWidth: 0.08, shadow: true };
 function render() {
   if (!P.src) { octx.clearRect(0, 0, W, H); return; }
   const t = curT();
-  const base = P.before ? P.src : P.ai || (t ? adjusted(t) : P.src);
+  const base = P.before ? P.src : P.ai || (t && P.tone ? adjusted(t) : P.src);
   octx.clearRect(0, 0, W, H); octx.drawImage(base, 0, 0, W, H);
-  if (!P.before) drawCover(octx);
+  if (!P.before && !P.noText) drawStyle(octx, W, H, t || DEFAULT_STYLE, $("#coverText").value.trim());
   const bd = $("#stageBadge"); bd.hidden = false;
-  bd.textContent = P.before ? "原圖" : P.ai ? `AI 精修 · ${P.ai.label}` : `快速調色 · ${t ? t.name : ""}`;
+  bd.textContent = P.before ? "原圖" : (P.ai ? `AI 精修 · ${P.ai.label}` : t ? `封面字 · ${t.name}` : "預設封面字");
   $("#beforeBtn").textContent = P.before ? "看修圖後" : "看原圖";
   $("#resetAi").hidden = !P.ai;
 }
-if (document.fonts && document.fonts.load) document.fonts.load('900 40px "Noto Sans TC"').then(() => render()).catch(() => {});
+if (document.fonts && document.fonts.load) Promise.all(['900 40px "Noto Sans TC"', '900 40px "Noto Serif TC"', '700 40px "LXGW WenKai TC"', '800 40px "M PLUS Rounded 1c"'].map((f) => document.fonts.load(f, "封面字示範"))).then(() => { render(); if (P.T) renderTemplates(); }).catch(() => {});
 $("#beforeBtn").onclick = () => { P.before = !P.before; render(); };
 $("#resetAi").onclick = () => { P.ai = null; render(); };
 $("#dlBtn").onclick = () => {
@@ -548,13 +575,10 @@ $("#aiBtn").addEventListener("click", async () => {
   const send = document.createElement("canvas"); send.width = 768; send.height = 1024; send.getContext("2d").drawImage(P.src, 0, 0, 768, 1024);
   busy(btn, true, "AI 修圖中…"); $("#stageBusy").classList.add("on");
   try {
-    const d = await api("/api/kos/retouch", { image: send.toDataURL("image/jpeg", 0.88), templateId: t.id, quality: P.q });
+    const d = await api("/api/kos/retouch", { image: send.toDataURL("image/jpeg", 0.88), templateId: t ? t.id : "", quality: P.q });
     const im = new Image();
     await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = d.image; });
-    const c = document.createElement("canvas"); c.width = W; c.height = H;
-    const ir = im.naturalWidth / im.naturalHeight; let sw = im.naturalWidth, sh = im.naturalHeight, sx = 0, sy = 0;
-    if (ir > 0.75) { sw = sh * 0.75; sx = (im.naturalWidth - sw) / 2; } else { sh = sw / 0.75; sy = (im.naturalHeight - sh) / 2; }
-    c.getContext("2d").drawImage(im, sx, sy, sw, sh, 0, 0, W, H);
+    const c = document.createElement("canvas"); c.width = W; c.height = H; coverDraw(c.getContext("2d"), im, W, H);
     P.ai = c; P.ai.label = d.template + (d.quality === "high" ? "（高清）" : ""); P.before = false; render();
   } catch (e) { errBox($("#aiErr"), e); }
   finally { busy(btn, false); $("#stageBusy").classList.remove("on"); updateAiBtn(); }
