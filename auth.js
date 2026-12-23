@@ -120,7 +120,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
       ${b.unlimited ? `<p><b style="font-size:28px">無限</b></p>` : `<p><b style="font-size:28px">${b.total}</b> <span class="muted">tokens</span></p>
       <p class="muted">${b.subscribed ? `訂閱會員 · 本月月費額度餘下 ${b.monthly} / ${b.monthlyAllowance}（每月 1 號重設，不會累積）· ` : `未訂閱 · 訂閱後每月另有 ${b.monthlyAllowance} tokens，請聯絡管理員 · `}贈送 / 增值額度 ${b.bonus}（不會過期）</p>`}
       <table><tr><th>功能</th><th class="num">約需 tokens</th></tr>
-      ${[["趨勢：全站熱點", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
+      ${[["趨勢：全站熱點", "1"], ["趨勢：打開熱點筆記（每個熱點，30 分鐘內重開免費）", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
       <p class="muted">30 分鐘內重複的查詢會用快取，不收費；失敗的操作也不收費。</p>
       <h3 style="margin:22px 0 4px;font-size:16px">最近使用</h3>
       <table>${tokens.recent(user.email, 30).map((x) => `<tr><td><span class="muted">${esc(fmtTime(x.at))}</span> ${esc(x.action)}</td><td class="num">${x.cost < 0 ? "+" + -x.cost : x.cost ? "−" + x.cost : "0"}</td></tr>`).join("") || '<tr><td class="muted">暫時未有紀錄</td><td></td></tr>'}</table>

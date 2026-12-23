@@ -346,6 +346,7 @@ function addTopicFor(b, user) {
 const n = (v, d) => Math.max(1, Math.min(Number(v) || d, 20));
 const ROUTES = [
   ["GET", "/api/radar/inspiration", () => radar.inspiration(), "趨勢 全站熱點", () => 1],
+  ["POST", "/api/radar/topic-post", (b) => radar.topicPost(b), "趨勢 打開熱點筆記", () => 1],
   ["POST", "/api/radar/hot", (b) => radar.hot(b), "趨勢 類目熱門", (b) => n(b.pages, 2)],
   ["POST", "/api/radar/longtail", (b) => radar.longtail(b), "長尾詞", (b) => (+b.depth >= 2 ? 15 : 1)],
   ["POST", "/api/radar/compete", (b) => radar.compete(b), "長尾詞 查競爭", (b) => n((b.keywords || []).length, 1)],

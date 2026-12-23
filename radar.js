@@ -78,6 +78,16 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     return items.map((x, i) => ({ rank: i + 1, title: x.title, cover: img(x.cover), viewers: x.score || 0, viewersText: x.score_text || "" }));
   }
 
+  // 全站熱點 cards: find the most relevant post for a hot topic so the card can open it.
+  async function topicPost({ title }) {
+    const keyword = String(title || "").trim().slice(0, 60);
+    if (!keyword) throw new HttpError(400, "Missing topic");
+    const search = `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}`;
+    const data = await call("search-note/v2", { keyword, page: 1, sort: "general", noteType: "_0" });
+    const rows = ((data && data.items) || []).filter((it) => it.model_type === "note" && it.note).map(searchRow);
+    return rows.length ? { url: rows[0].url, title: rows[0].title, author: rows[0].author, search } : { url: search, search };
+  }
+
   async function hot({ category, days = 7, sort = "reads", pages = 2, keyword = "" }) {
     const path = category ? CATEGORIES[category] : "";
     if (category && !path) throw new HttpError(400, "Unknown category");
@@ -352,5 +362,5 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     res.end(hit.buf);
   }
 
-  return { CATEGORIES, inspiration, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
+  return { CATEGORIES, inspiration, topicPost, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
 };

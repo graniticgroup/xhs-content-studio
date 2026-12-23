@@ -90,7 +90,14 @@ main{padding:22px max(4vw,16px) 60px;max-width:1320px;margin:0 auto}
 .insp .ph{aspect-ratio:3/4;background:var(--line) center/cover no-repeat;position:relative}
 .insp .ph span{position:absolute;left:8px;top:8px;background:var(--red);color:#fff;font-weight:900;border-radius:6px;padding:0 7px;font-size:13px}
 .insp div.t{padding:8px 10px 10px;font-size:14px;font-weight:500;line-height:1.35}
-.insp div.v{padding:0 10px 10px;color:var(--mute);font-size:12.5px}
+.insp div.v{padding:0 10px 10px;color:var(--mute);font-size:12.5px;display:flex;justify-content:space-between;gap:6px}
+a.insp{color:inherit;text-decoration:none;display:block;transition:transform .15s,box-shadow .15s;cursor:pointer}
+a.insp:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.12)}
+a.insp:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.insp div.v em{font-style:normal;color:var(--red);font-weight:600;white-space:nowrap;opacity:0;transition:opacity .15s}
+a.insp:hover div.v em,a.insp:focus-visible div.v em,a.insp.loading div.v em{opacity:1}
+a.insp.loading{opacity:.6;cursor:progress}
+@media (hover:none){.insp div.v em{opacity:1}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
 .post{background:var(--panel);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;color:inherit;text-decoration:none}
 .post .ph{aspect-ratio:3/4;background:var(--line) center/cover no-repeat;position:relative}
@@ -277,10 +284,29 @@ async function loadInsp() {
   const el = $("#insp"); el.innerHTML = `<div class="muted">載入中…</div>`;
   try {
     const items = await api("/api/radar/inspiration");
-    el.innerHTML = items.length ? items.map((x) => `<div class="insp"><div class="ph" ${cover(x.cover)}><span>${x.rank}</span></div><div class="t">${esc(x.title)}</div><div class="v">${esc(x.viewersText || big(x.viewers) + "人在看")}</div></div>`).join("") : `<div class="muted">暫無數據</div>`;
+    el.innerHTML = items.length ? items.map((x) => `<a class="insp" href="https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(x.title)}" target="_blank" rel="noopener" data-topic="${esc(x.title)}" title="打開這個熱點最相關的筆記"><div class="ph" ${cover(x.cover)}><span>${x.rank}</span></div><div class="t">${esc(x.title)}</div><div class="v">${esc(x.viewersText || big(x.viewers) + "人在看")}<em>打開筆記 ↗</em></div></a>`).join("") : `<div class="muted">暫無數據</div>`;
   } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 $("#inspReload").addEventListener("click", loadInsp);
+// Clicking a hot topic looks up its most relevant post (1 token, cached 30 min) and opens it;
+// if that fails, the card's own link opens the Xiaohongshu search for the topic.
+const topicLinks = {};
+$("#insp").addEventListener("click", async (e) => {
+  const a = e.target.closest("a.insp"); if (!a) return;
+  const title = a.dataset.topic;
+  if (topicLinks[title]) { e.preventDefault(); window.open(topicLinks[title], "_blank", "noopener"); return; }
+  e.preventDefault();
+  const w = window.open("about:blank", "_blank");
+  a.classList.add("loading");
+  try {
+    const r = await api("/api/radar/topic-post", { title });
+    topicLinks[title] = r.url;
+    if (w) { w.opener = null; w.location = r.url; } else window.open(r.url, "_blank", "noopener");
+  } catch (err) {
+    if (w) { w.opener = null; w.location = a.href; }
+    if (/Token 不足/.test(err.message)) { document.querySelectorAll(".insp-err").forEach((x) => x.remove()); $("#insp").insertAdjacentHTML("beforebegin", `<div class="err insp-err">${esc(err.message)}（已改為打開小紅書搜索）</div>`); }
+  } finally { a.classList.remove("loading"); }
+});
 
 let tCat = store.get("tCat", "香水"), tRows = [];
 $("#cats").innerHTML = ["全站", ...CATS].map((c) => `<button class="chip" data-c="${c}" aria-pressed="${c === tCat}">${c}</button>`).join("");
