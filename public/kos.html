@@ -337,23 +337,23 @@ async function loadTrend() {
     if (cat !== S.cat) return;
     status.trend = { ...(status.trend || {}), [S.sort]: true };
     trendRows = d.rows;
-    $("#posts").innerHTML = d.rows.length ? d.rows.map((p, i) => `<div class="post">
+    $("#posts").innerHTML = (d.source === "search" && d.rows.length ? `<div class="note">小紅書熱門榜數據暫時未能取得，以下改為按讚好和收藏排序的熱門搜索結果。</div>` : "") + (d.rows.length ? d.rows.map((p, i) => `<div class="post">
       <div class="ph">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="rk">${i + 1}</span><span class="ty">${p.type === "video" ? "視頻" : "圖文"}</span></div>
       <div class="bd"><div class="t">${esc(p.title)}</div><div class="m">${esc(p.author)}</div>
-      <div class="n"><span>閱讀 <b>${big(p.reads)}</b></span><span>讚 ${big(p.likes)}</span><span>收藏 ${big(p.saves)}</span></div>
-      <div class="acts"><button class="btn dark sm" data-imitate="${i}">仿寫這篇</button><a class="btn ghost sm" href="${esc(p.url)}" target="_blank" rel="noopener" style="text-decoration:none">原帖 ↗</a></div></div></div>`).join("") : `<div class="empty">暫無數據</div>`;
+      <div class="n">${p.reads != null ? `<span>閱讀 <b>${big(p.reads)}</b></span>` : ""}<span>讚 ${p.reads != null ? big(p.likes) : `<b>${big(p.likes)}</b>`}</span><span>收藏 ${big(p.saves)}</span></div>
+      <div class="acts"><button class="btn dark sm" data-imitate="${i}">仿寫這篇</button><a class="btn ghost sm" href="${esc(p.url)}" target="_blank" rel="noopener" style="text-decoration:none">原帖 ↗</a></div></div></div>`).join("") : `<div class="empty">暫無數據</div>`);
   } catch (e) { errBox($("#posts"), e); }
 }
 $("#posts").addEventListener("click", (e) => {
   const b = e.target.closest("[data-imitate]"); if (!b) return;
-  const p = trendRows[+b.dataset.imitate]; S.src = { note: p.url, noteId: p.noteId, title: p.title, cover: p.cover, reads: p.reads };
+  const p = trendRows[+b.dataset.imitate]; S.src = { note: p.url, noteId: p.noteId, title: p.title, cover: p.cover, reads: p.reads, likes: p.likes };
   renderSrc(); showTab("write");
 });
 
 /* ---------- 仿寫 ---------- */
 function renderSrc() {
   const s = S.src;
-  $("#srcCard").innerHTML = s ? `<div class="src">${s.cover ? `<img src="${esc(s.cover)}" alt="" onerror="this.remove()">` : ""}<div style="min-width:0"><div class="muted">參考筆記${s.reads ? " · 閱讀 " + big(s.reads) : ""}</div><div style="font-weight:700;font-size:14px;line-height:1.4">${esc(s.title || s.note)}</div>
+  $("#srcCard").innerHTML = s ? `<div class="src">${s.cover ? `<img src="${esc(s.cover)}" alt="" onerror="this.remove()">` : ""}<div style="min-width:0"><div class="muted">參考筆記${s.reads ? " · 閱讀 " + big(s.reads) : s.likes ? " · 讚 " + big(s.likes) : ""}</div><div style="font-weight:700;font-size:14px;line-height:1.4">${esc(s.title || s.note)}</div>
       <button class="btn ghost sm" id="srcClear" style="margin-top:6px">換一篇</button></div></div>`
     : `<h2>參考筆記</h2><p class="muted" style="margin:6px 0 8px">去「熱門」揀一篇，或貼上任何小紅書筆記連結。不揀也可以，AI 會用該類目常見的寫法（2 tokens）。</p>
       <div class="row" style="flex-wrap:nowrap"><input id="srcLink" placeholder="貼上筆記連結"><button class="btn dark sm" id="srcUse">使用</button></div>`;

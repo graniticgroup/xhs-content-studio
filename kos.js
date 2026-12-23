@@ -54,12 +54,28 @@ module.exports = function makeKos({ radar, deepseek, tokens, HttpError, dataDir 
     return { trend: { reads: isCached(trendKey(c, "reads"), SIX_H), saves: isCached(trendKey(c, "saves"), SIX_H) }, cloud: isCached(cloudKey(c), DAY), longtail: isCached(ltKey(c), DAY) };
   }
 
+  // Top posts for a category. The data provider's hot-content list sometimes fails ("COLLECT FAILED");
+  // then fall back to Xiaohongshu search for the category word, sorted by popularity.
+  async function categoryPosts(c, { days = 7, sort = "reads", pages = 2 } = {}) {
+    try {
+      const d = await radar.hot({ category: c, days, sort, pages });
+      if (d.rows.length) return { rows: d.rows, source: "hot" };
+    } catch (e) { console.error("KOS hot-search failed, using search instead:", c, e.message); }
+    const rows = [];
+    for (let p = 1; p <= pages; p++) {
+      try { rows.push(...await radar.searchNotes(SEED[c], "popularity_descending", days <= 7 ? "ONE_WEEK" : null, p)); } catch (e) { if (!rows.length) throw e; break; }
+    }
+    const seen = new Set(), uniq = rows.filter((r) => r.noteId && !seen.has(r.noteId) && seen.add(r.noteId));
+    uniq.sort((a, b) => sort === "saves" ? b.saves - a.saves : (b.likes + b.saves) - (a.likes + a.saves));
+    return { rows: uniq.map((r) => ({ ...r, reads: null })), source: "search" };
+  }
+
   // ---------- 熱門 ----------
   async function trend({ category, sort = "reads" }) {
     const c = cat(category); sort = sort === "saves" ? "saves" : "reads";
     return sharedCache(trendKey(c, sort), SIX_H, async () => {
-      const d = await radar.hot({ category: c, days: 7, sort, pages: 2 });
-      return { category: c, sort, rows: d.rows.slice(0, 20).map((r) => ({ noteId: r.noteId, title: r.title, cover: r.cover, type: r.type, reads: r.reads, likes: r.likes, saves: r.saves, comments: r.comments, author: r.author, url: r.url })) };
+      const d = await categoryPosts(c, { days: 7, sort, pages: 2 });
+      return { category: c, sort, source: d.source, rows: d.rows.slice(0, 20).map((r) => ({ noteId: r.noteId, title: r.title, cover: r.cover, type: r.type, reads: r.reads, likes: r.likes, saves: r.saves, comments: r.comments, author: r.author, url: r.url })) };
     });
   }
 
@@ -254,7 +270,7 @@ Keep any people looking natural and like themselves. Do not add new text, sticke
       let analysed = 0;
       for (const c of CATS) {
         try {
-          const d = await radar.hot({ category: c, days: 30, sort: "engagement", pages: 2 });
+          const d = await categoryPosts(c, { days: 30, sort: "engagement", pages: 2 });
           const picks = d.rows.filter((r) => r.cover).slice(0, 12);
           const imgs = [];
           for (const r of picks) {
@@ -295,6 +311,7 @@ Group them by visual editing style (colour grade, lighting, background) and sepa
           stroke: COLOR.test(t.stroke) ? t.stroke : "", band: COLOR.test(t.band) ? t.band : "", weight: num(t.weight, 400, 900, 900),
           source: "trend", month, lastSeen: month, category: t.category, examples: t.examples, share: num(t.share, 0, 1, null) });
       }
+      if (!analysed) throw new Error("沒有取得任何熱門封面（小紅書數據暫時失敗），6 小時後會自動再試");
       tpl.data.runs[month] = { state: "done", at: new Date().toISOString(), analysed, addedLooks: newLooks.slice(0, 8).length, addedCovers: newCovers.slice(0, 4).length };
       tpl.save();
     })().catch((e) => { tpl.data.runs[month] = { state: "error", at: new Date().toISOString(), error: e.message }; tpl.save(); }).finally(() => { running = null; });
