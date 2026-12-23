@@ -90,9 +90,23 @@ Each signed-in member has a token balance, shown in the bottom-right bar (click 
 
 - **1 token** for every real Xiaohongshu data request, **2 tokens** for every AI analysis. Repeats served from the 30-minute cache are free, and nothing is charged when a request fails.
 - Typical prices: 全站熱點 1 · open a hot topic's post 1 · 類目熱門 ≈2 · 長尾詞 1 (1 layer) / ≈15 (2 layers) · AI 分組 2 · 查競爭 1 · 用戶聲音 ≈4 per note · 情緒分析 ≈3 per note · 話題追蹤 3 per snapshot (daily automatic snapshots are charged to whoever added the topic) · KOL ≈7 per KOL · rewrite 2.
-- New members get `TOKEN_SIGNUP` (150) once. Members an admin marks as **subscribed** also get `TOKEN_MONTHLY` (100) every month (Hong Kong time), straight away on subscribing and then on the 1st; it is used first and does not roll over. Sign-up and admin top-ups never expire.
+- New members get `TOKEN_SIGNUP` (30) once. Members an admin marks as **subscribed** also get `TOKEN_MONTHLY` (100) every month (Hong Kong time), straight away on subscribing and then on the 1st; it is used first and does not roll over. Sign-up and admin top-ups never expire.
 - Members can track at most `TOKEN_TOPIC_LIMIT` (3) topics.
 - Admins are unlimited (set `TOKEN_ADMINS_UNLIMITED=0` to change). On **管理使用者** admins see every balance and this month's use, add or remove tokens, mark someone unlimited, and read the usage log. Data is in `DATA_DIR/tokens.json`.
+
+## KOS 銷售內容 (`/kos`)
+
+A phone-first page for brand counter salespeople (key opinion sales): 熱門 → 仿寫 → 修圖, plus 長尾詞 and 我的.
+
+- **熱門**: top posts per category for the last 7 days (2 tokens, shared for 6 hours) and a keyword cloud (3 tokens, shared for the day). Colleagues who open the same category later pay nothing.
+- **仿寫**: pick a top post; the AI breaks down why it works and writes 3 titles, the post, hashtags, cover text and a shot list for the salesperson's own product, in their tone and with their call to action (5 tokens; 2 without a reference post). An advertising-law check fixes 最X → 超X and flags words like 第一 / 全网 / 根治. Every draft is saved in 我的.
+- **修圖**: take or upload a photo; it is cropped to 3:4. Templates recolour it free in the browser; **AI 精修** uses OpenAI (`gpt-image-1.5`) to relight it in that style without changing the product (5 tokens standard, 15 high). Cover text in 4+ layouts, then download.
+- **Templates**: 8 base looks, plus looks and cover-text layouts learned from the month's top covers in all 8 categories (OpenAI vision). The analysis runs once a month (or from 管理使用者) and only **adds** new styles; old ones stay.
+- **長尾詞**: long-tail keywords per category grouped by intent (4 tokens, shared for the day); tap to add hashtags.
+
+Needs `OPENAI_API_KEY` for AI 精修 and the monthly template analysis (optional: `OPENAI_IMAGE_MODEL`, `OPENAI_VISION_MODEL`). Without it everything else works and photos use the free presets.
+
+**RapidAPI quota**: 管理使用者 shows this month's Xiaohongshu requests against the plan limit (`RAPIDAPI_MONTHLY_LIMIT`, default 1800 for Pro, or the number RapidAPI reports), with a warning at 80%. The whole site shares it.
 
 ## Putting it online (Railway)
 

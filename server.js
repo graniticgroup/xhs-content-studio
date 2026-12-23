@@ -31,6 +31,7 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+let onRapidResponse = null; // set once tokens.js is loaded: counts every request against the monthly quota
 async function rapidRaw(endpoint, params, tries = 3) {
   if (!RAPID_KEY) throw new HttpError(500, "RAPIDAPI_KEY is not set. Run `npm run setup`.");
   const url = `${RAPID_BASE}/${endpoint}?${new URLSearchParams(params)}`;
@@ -42,6 +43,7 @@ async function rapidRaw(endpoint, params, tries = 3) {
         signal: AbortSignal.timeout(45000),
       });
       const text = await r.text();
+      if (onRapidResponse) onRapidResponse(r.headers);
       if (r.status === 401 || r.status === 403) throw new HttpError(502, `RapidAPI rejected the key (HTTP ${r.status}). Check RAPIDAPI_KEY and your subscription.`);
       if (r.status === 429) throw new HttpError(429, "RapidAPI quota or rate limit reached (HTTP 429).");
       let j;
@@ -307,12 +309,12 @@ function send(res, status, body, type = "application/json; charset=utf-8") {
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
-async function readJson(req) {
+async function readJson(req, max = 2e6) {
   let size = 0;
   const chunks = [];
   for await (const c of req) {
     size += c.length;
-    if (size > 2e6) throw new HttpError(413, "Request too large");
+    if (size > max) throw new HttpError(413, "Request too large");
     chunks.push(c);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { throw new HttpError(400, "Bad JSON"); }
@@ -320,15 +322,39 @@ async function readJson(req) {
 
 // Every real RapidAPI / AI call goes through these metered wrappers (see tokens.js).
 const tokens = require("./tokens")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data"), HttpError });
+onRapidResponse = tokens.recordRapid;
 const rapid = tokens.wrap(rapidRaw, "rapid");
 const deepseek = tokens.wrap(deepseekRaw, "ai");
 
 const INDEX = path.join(__dirname, "public", "index.html");
 const RADAR_HTML = path.join(__dirname, "public", "radar.html");
+const KOS_HTML = path.join(__dirname, "public", "kos.html");
 const auth = require("./auth")({ dataDir: process.env.DATA_DIR || path.join(__dirname, "data"), tokens });
 // Daily topic snapshots are charged to whoever added the topic.
 const autoRun = (t, fn) => tokens.runFor(t.owner, auth.isAdmin(t.owner), `話題追蹤 自動快照 ${t.name}`, 3, fn);
 const radar = require("./radar")({ rapid, deepseek, HttpError, LANG, autoRun });
+const kos = require("./kos")({ radar, deepseek, tokens, HttpError, dataDir: process.env.DATA_DIR || path.join(__dirname, "data") });
+kos.startMonthly();
+auth.setAdminExtra({
+  html: () => {
+    const q = tokens.quota(), k = kos.adminSummary();
+    const bar = q.pct >= 95 ? "#c4122f" : q.pct >= 80 ? "#d97706" : "#16a34a";
+    const run = k.run ? ({ running: "分析中…", done: `已完成（${new Date(k.run.at).toISOString().slice(0, 10)}，分析 ${k.run.analysed || 0} 個封面，新增 ${k.run.addedLooks || 0} 款風格 / ${k.run.addedCovers || 0} 款封面字）`, error: "上次失敗：" + (k.run.error || "") })[k.run.state] : "本月未分析";
+    return `<div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">小紅書數據額度（RapidAPI）</h2>
+      <div style="height:12px;background:#eee;border-radius:99px;overflow:hidden"><div style="height:100%;width:${q.pct}%;background:${bar}"></div></div>
+      <p style="margin:8px 0 0"><b>${q.used.toLocaleString()} / ${q.limit.toLocaleString()}</b> 次（${q.pct}%）· 本月尚餘 ${q.remaining.toLocaleString()} 次 ${q.fromRapid ? "· 數字來自 RapidAPI" : "· 本伺服器統計"}</p>
+      ${q.pct >= 80 ? `<p class="err" style="margin-top:8px">⚠️ 本月已用 ${q.pct}%。用完後市場雷達、KOL 和 KOS 都會暫停取數據，直到下月重設或升級方案。</p>` : ""}
+      <p class="muted">整個網站（市場雷達、KOL 內容工作室、KOS）共用這個額度；快取結果和 AI 修圖不計。</p></div>
+      <div class="card" style="margin-top:16px"><h2 style="margin:0 0 6px">KOS 修圖模板</h2>
+      <p>基礎模板 ${k.baseLooks} 款 · 熱門封面學到的風格 ${k.trendLooks} 款、封面字 ${k.trendCovers} 款（每月新增，不會刪除舊的）</p>
+      <p class="muted">本月：${run}${k.aiReady ? "" : " · ⚠️ 未設定 OPENAI_API_KEY，AI 修圖和模板分析暫停"}</p>
+      <form method="post" action="/admin/kos/analyze"><button class="btn"${k.aiReady && !k.running ? "" : " disabled"}>立即分析本月熱門封面</button></form></div>`;
+  },
+  post: (p) => {
+    if (p === "/admin/kos/analyze") { const r = kos.analyzeMonth({ force: true }); return r.started ? "已開始分析本月熱門封面，約需數分鐘，完成後新模板會自動出現在 KOS 修圖。" : "分析已在進行中。"; }
+    return null;
+  },
+});
 const page = (file, user) => fs.readFileSync(file, "utf8").replace("</body>", auth.userBar(user, tokens.balance(user)) + "</body>");
 
 function addTopicFor(b, user) {
@@ -358,6 +384,16 @@ const ROUTES = [
   ["POST", "/api/radar/topic/get", (b) => radar.getTopic(b.id), "", () => 0],
   ["POST", "/api/radar/topic/snapshot", (b) => radar.snapshot(b.id), "話題追蹤 快照", () => 3],
   ["POST", "/api/radar/topic/delete", (b) => radar.deleteTopic(b.id), "", () => 0],
+  ["POST", "/api/kos/status", (b) => kos.status(b), "", () => 0],
+  ["POST", "/api/kos/trend", (b) => kos.trend(b), "KOS 熱門", () => 2],
+  ["POST", "/api/kos/cloud", (b) => kos.cloud(b), "KOS 關鍵詞雲", () => 3],
+  ["POST", "/api/kos/longtail", (b) => kos.longtail(b), "KOS 長尾詞", () => 4],
+  ["POST", "/api/kos/imitate", (b, u, user) => kos.imitate(b, user), "KOS 仿寫", (b) => (b.note ? 5 : 2)],
+  ["GET", "/api/kos/templates", () => kos.templates(), "", () => 0],
+  ["POST", "/api/kos/retouch", (b, u, user) => kos.retouch(b, user), (b) => (b.quality === "high" ? "KOS AI 修圖（高清）" : "KOS AI 修圖"), (b) => kos.PHOTO_COST[b.quality === "high" ? "high" : "standard"]],
+  ["GET", "/api/kos/profile", (b, u, user) => ({ profile: kos.getProfile(user), drafts: kos.listDrafts(user) }), "", () => 0],
+  ["POST", "/api/kos/profile", (b, u, user) => kos.saveProfile(b, user), "", () => 0],
+  ["POST", "/api/kos/draft/delete", (b, u, user) => kos.deleteDraft(b, user), "", () => 0],
   ["POST", "/api/kol", (b) => getKol(b.input), "KOL 讀取帖子", () => 3],
   ["POST", "/api/style", (b) => {
     if (!b.kol || !b.kol.posts) throw new HttpError(400, "Missing KOL data");
@@ -379,6 +415,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       return send(res, 200, page(INDEX, gate.user), "text/html; charset=utf-8");
     }
+    if (req.method === "GET" && (url.pathname === "/kos" || url.pathname === "/kos.html")) {
+      return send(res, 200, page(KOS_HTML, gate.user), "text/html; charset=utf-8");
+    }
     if (req.method === "GET" && (url.pathname === "/radar" || url.pathname === "/radar.html")) {
       return send(res, 200, page(RADAR_HTML, gate.user), "text/html; charset=utf-8");
     }
@@ -394,7 +433,7 @@ const server = http.createServer(async (req, res) => {
     }
     const route = ROUTES.find(([m, p]) => m === req.method && p === url.pathname);
     if (route) {
-      const body = req.method === "POST" ? await readJson(req) : {};
+      const body = req.method === "POST" ? await readJson(req, url.pathname === "/api/kos/retouch" ? 9e6 : 2e6) : {};
       const [, , handler, action, estimate] = route;
       const name = typeof action === "function" ? action(body) : action;
       const { result, charged } = await tokens.run(gate.user, name || url.pathname, estimate(body), () => handler(body, url, gate.user));

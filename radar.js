@@ -362,5 +362,5 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     res.end(hit.buf);
   }
 
-  return { CATEGORIES, inspiration, topicPost, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
+  return { CATEGORIES, call, suggest, resolveNoteId, fetchImage, inspiration, topicPost, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
 };

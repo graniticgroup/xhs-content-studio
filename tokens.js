@@ -13,7 +13,7 @@ const path = require("path");
 const { AsyncLocalStorage } = require("async_hooks");
 
 module.exports = function makeTokens({ dataDir, HttpError }) {
-  const SIGNUP = Number(process.env.TOKEN_SIGNUP ?? 150);
+  const SIGNUP = Number(process.env.TOKEN_SIGNUP ?? 30);
   const MONTHLY = Number(process.env.TOKEN_MONTHLY ?? 100);
   const ADMINS_UNLIMITED = process.env.TOKEN_ADMINS_UNLIMITED !== "0";
   const TOPIC_LIMIT = Number(process.env.TOKEN_TOPIC_LIMIT ?? 3);
@@ -62,6 +62,28 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
     save();
   }
 
+  // ---------- RapidAPI quota (whole app, every real request, charged or not) ----------
+  const QUOTA_LIMIT = Number(process.env.RAPIDAPI_MONTHLY_LIMIT ?? 1800);
+  db.quota = db.quota || {};
+  let quotaDirty = 0;
+  function recordRapid(headers) {
+    const m = monthKey();
+    const q = db.quota[m] = db.quota[m] || { count: 0 };
+    q.count++;
+    // RapidAPI reports the real remaining balance in the response headers when it can.
+    const rem = headers && Number(headers.get("x-ratelimit-requests-remaining"));
+    const lim = headers && Number(headers.get("x-ratelimit-requests-limit"));
+    if (Number.isFinite(rem) && headers.get("x-ratelimit-requests-remaining") !== null) { q.remaining = rem; q.seenAt = new Date().toISOString(); }
+    if (Number.isFinite(lim) && lim > 0) q.limit = lim;
+    if (++quotaDirty >= 5) { quotaDirty = 0; save(); }
+  }
+  function quota() {
+    const q = db.quota[monthKey()] || { count: 0 };
+    const limit = q.limit || QUOTA_LIMIT;
+    const used = q.remaining != null ? Math.max(q.count, limit - q.remaining) : q.count;
+    return { month: monthKey(), used, limit, remaining: Math.max(0, limit - used), pct: limit ? Math.min(100, Math.round((used / limit) * 100)) : 0, fromRapid: q.remaining != null, countedHere: q.count };
+  }
+
   // ---------- metering ----------
   // Wrap the two paid functions; each real call made inside run() is counted.
   const wrap = (fn, kind) => (...args) => { const m = meter.getStore(); if (m) m[kind]++; return fn(...args); };
@@ -74,12 +96,15 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
       const b = balance(user);
       if (b.total < estimate) throw new HttpError(402, `Token 不足：這個操作約需 ${estimate} tokens，你的餘額是 ${b.total}。請聯絡管理員增值。`);
     }
-    const m = { rapid: 0, ai: 0 };
+    const m = { rapid: 0, ai: 0, extra: 0 };
     const result = await meter.run(m, fn);
-    const cost = m.rapid * COST.rapid + m.ai * COST.ai;
-    if (cost > 0) spend(user.email, unlimited ? 0 : cost, action, { rapid: m.rapid, ai: m.ai, ...(unlimited ? { value: cost } : {}) });
+    const cost = m.rapid * COST.rapid + m.ai * COST.ai + m.extra;
+    if (cost > 0) spend(user.email, unlimited ? 0 : cost, action, { rapid: m.rapid, ai: m.ai, ...(m.extra ? { extra: m.extra } : {}), ...(unlimited ? { value: cost } : {}) });
     return { result, charged: unlimited ? 0 : cost };
   }
+
+  // A fixed-price call (an AI photo) adds its price to the current request.
+  const addCost = (n) => { const m = meter.getStore(); if (m) m.extra += n; };
 
   // For background work (daily topic snapshots): charge the owner, skip when they can't afford it.
   async function runFor(email, admin, action, estimate, fn) {
@@ -116,5 +141,5 @@ module.exports = function makeTokens({ dataDir, HttpError }) {
   }
   const recent = (email, n = 40) => db.log.filter((x) => !email || x.email === norm(email)).slice(-n).reverse();
 
-  return { SIGNUP, MONTHLY, TOPIC_LIMIT, COST, wrap, run, runFor, balance, isUnlimited, grant, setUnlimited, setSubscribed, report, recent, account };
+  return { SIGNUP, MONTHLY, TOPIC_LIMIT, COST, wrap, addCost, recordRapid, quota, run, runFor, balance, isUnlimited, grant, setUnlimited, setSubscribed, report, recent, account };
 };

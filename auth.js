@@ -94,9 +94,12 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
       <table>${ADMINS.map((e) => `<tr><td>${esc(e)}</td><td class="muted">管理員（在 Railway 的 ADMIN_EMAILS 設定）</td></tr>`).join("")}
       ${ENV_ALLOWED.map((e) => `<tr><td>${esc(e)}</td><td class="muted">在 ALLOWED_EMAILS 設定</td></tr>`).join("")}
       ${list.map((x) => `<tr><td>${esc(x.email)}<div class="muted">由 ${esc(x.by)} 於 ${esc((x.at || "").slice(0, 10))} 加入</div></td><td><form method="post" action="/admin/remove"><input type="hidden" name="email" value="${esc(x.email)}"><button class="btn">移除</button></form></td></tr>`).join("")}</table>
-      </div>${tokens ? tokenAdmin() : ""}<div class="card" style="margin-top:16px">
+      </div>${adminExtra ? adminExtra.html() : ""}${tokens ? tokenAdmin() : ""}<div class="card" style="margin-top:16px">
       <div class="row" style="margin-top:0"><a class="btn" href="/radar">← 返回市場雷達</a><a class="btn" href="/">KOL 內容工作室</a><a class="btn" href="/auth/logout">登出 ${esc(user.email)}</a></div></div>`);
   }
+
+  let adminExtra = null;
+  const setAdminExtra = (x) => { adminExtra = x; };
 
   function tokenAdmin() {
     const listed = [...ADMINS, ...ENV_ALLOWED, ...loadList().map((x) => x.email)];
@@ -120,7 +123,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
       ${b.unlimited ? `<p><b style="font-size:28px">無限</b></p>` : `<p><b style="font-size:28px">${b.total}</b> <span class="muted">tokens</span></p>
       <p class="muted">${b.subscribed ? `訂閱會員 · 本月月費額度餘下 ${b.monthly} / ${b.monthlyAllowance}（每月 1 號重設，不會累積）· ` : `未訂閱 · 訂閱後每月另有 ${b.monthlyAllowance} tokens，請聯絡管理員 · `}贈送 / 增值額度 ${b.bonus}（不會過期）</p>`}
       <table><tr><th>功能</th><th class="num">約需 tokens</th></tr>
-      ${[["趨勢：全站熱點", "1"], ["趨勢：打開熱點筆記（每個熱點，30 分鐘內重開免費）", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
+      ${[["趨勢：全站熱點", "1"], ["趨勢：打開熱點筆記（每個熱點，30 分鐘內重開免費）", "1"], ["趨勢：類目熱門（每 10 篇）", "1"], ["長尾詞：1 層 / 2 層", "1 / 約 15"], ["長尾詞：AI 分組", "2"], ["長尾詞：查競爭（每個詞）", "1"], ["用戶聲音：每篇筆記（3 頁評論）", "約 4"], ["用戶聲音：情緒分析（每篇）", "約 3"], ["話題追蹤：每次快照（包括每日自動）", "3"], ["KOL 內容工作室：每位 KOL", "約 7–8"], ["KOL 內容工作室：改寫草稿", "2"], ["KOS 熱門（每類目，6 小時內同事免費）", "2"], ["KOS 關鍵詞雲 / 長尾詞（每類目，當日同事免費）", "3 / 4"], ["KOS 仿寫一篇", "5"], ["KOS AI 修圖：標準 / 高清", "5 / 15"], ["KOS 快速調色", "免費"]].map(([a, c]) => `<tr><td>${a}</td><td class="num">${c}</td></tr>`).join("")}</table>
       <p class="muted">30 分鐘內重複的查詢會用快取，不收費；失敗的操作也不收費。</p>
       <h3 style="margin:22px 0 4px;font-size:16px">最近使用</h3>
       <table>${tokens.recent(user.email, 30).map((x) => `<tr><td><span class="muted">${esc(fmtTime(x.at))}</span> ${esc(x.action)}</td><td class="num">${x.cost < 0 ? "+" + -x.cost : x.cost ? "−" + x.cost : "0"}</td></tr>`).join("") || '<tr><td class="muted">暫時未有紀錄</td><td></td></tr>'}</table>
@@ -203,6 +206,12 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
     if (p === "/usage" && tokens) { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(usagePage(user)); return { handled: true }; }
     if (p === "/admin" || p.startsWith("/admin/")) {
       if (!user.admin) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); res.end("只有管理員可以進入"); return { handled: true }; }
+      if (req.method === "POST" && adminExtra && p.startsWith("/admin/kos/")) {
+        await readForm(req);
+        let msg; try { msg = adminExtra.post(p); } catch (e) { msg = e.message; }
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(adminPage(user, msg || "未知操作"));
+        return { handled: true };
+      }
       if (req.method === "POST" && tokens && p.startsWith("/admin/tokens/")) {
         const f = await readForm(req);
         let msg;
@@ -236,11 +245,11 @@ table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}td,th{p
   function userBar(user, bal) {
     if (!user) return "";
     const shown = !bal ? "" : bal.unlimited ? "無限" : String(bal.total);
-    return `<div style="position:fixed;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;background:light-dark(#fff,#1c1b1b);border:1px solid light-dark(#e6e1dc,#2e2c2b);border-radius:999px;padding:6px 12px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.12)">
+    return `<div id="userbar" style="position:fixed;right:12px;bottom:12px;z-index:50;display:flex;gap:10px;align-items:center;background:light-dark(#fff,#1c1b1b);border:1px solid light-dark(#e6e1dc,#2e2c2b);border-radius:999px;padding:6px 12px;font:13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.12)">
       ${bal ? `<a href="/usage" title="查看用量" style="color:inherit;text-decoration:none;font-weight:700">🪙 <span id="tokBal">${esc(shown)}</span> tokens</a>` : ""}
       <span style="opacity:.7">${esc(user.email)}</span>${user.admin ? `<a href="/admin" style="color:#ff2442;font-weight:700;text-decoration:none">管理使用者</a>` : ""}<a href="/auth/logout" style="color:inherit">登出</a></div>
       <script>(()=>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);const b=r.headers.get("x-tokens-balance");if(b){const el=document.getElementById("tokBal");if(el)el.textContent=b==="unlimited"?"無限":b;}return r;};})();</script>`;
   }
 
-  return { mode, handle, userBar, isAdmin };
+  return { mode, handle, userBar, isAdmin, setAdminExtra };
 };
