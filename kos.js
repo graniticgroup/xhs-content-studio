@@ -71,16 +71,18 @@ module.exports = function makeKos({ radar, deepseek, tokens, HttpError, dataDir 
   }
 
   // ---------- 熱門 ----------
-  async function trend({ category, sort = "reads" }) {
+  async function trend({ category, sort = "reads", refresh = false }) {
     const c = cat(category); sort = sort === "saves" ? "saves" : "reads";
+    if (refresh) { shared.delete(trendKey(c, sort)); radar.clearCache(radar.CATEGORIES[c], `"keyword":"${SEED[c]}"`); }
     return sharedCache(trendKey(c, sort), SIX_H, async () => {
       const d = await categoryPosts(c, { days: 7, sort, pages: 2 });
-      return { category: c, sort, source: d.source, rows: d.rows.slice(0, 20).map((r) => ({ noteId: r.noteId, title: r.title, cover: r.cover, type: r.type, reads: r.reads, likes: r.likes, saves: r.saves, comments: r.comments, author: r.author, url: r.url })) };
+      return { category: c, sort, source: d.source, at: new Date().toISOString(), rows: d.rows.slice(0, 20).map((r) => ({ noteId: r.noteId, title: r.title, cover: r.cover, type: r.type, reads: r.reads, likes: r.likes, saves: r.saves, comments: r.comments, author: r.author, url: r.url })) };
     });
   }
 
-  async function cloud({ category }) {
+  async function cloud({ category, refresh = false }) {
     const c = cat(category);
+    if (refresh) { shared.delete(cloudKey(c)); shared.delete(trendKey(c, "reads")); radar.clearCache(radar.CATEGORIES[c], `"keyword":"${SEED[c]}"`); }
     return sharedCache(cloudKey(c), DAY, async () => {
       const [t, sugg] = await Promise.all([trend({ category: c, sort: "reads" }), radar.suggest(SEED[c]).catch(() => [])]);
       const lines = t.rows.map((r) => `${r.title}（閱讀 ${r.reads}）`).join("\n");
@@ -89,7 +91,7 @@ module.exports = function makeKos({ radar, deepseek, tokens, HttpError, dataDir 
         `Category: ${SEED[c]}\nTop posts this week (title, reads):\n${lines}\n\nSearch suggestions for "${SEED[c]}": ${sugg.join("、")}\n\nReturn {"words":[{"text":"…","weight":1-5}]} with 18-26 short keywords (2-8 characters, Simplified Chinese as users search them, brand names as written) that best describe what people care about in this category this week. Weight 5 = most important (appears in many high-read titles or top suggestions). No duplicates, no generic words like 分享/推荐 alone.`,
         0.3);
       const words = (out.words || []).filter((w) => w && w.text).slice(0, 26).map((w) => ({ text: String(w.text).slice(0, 12), weight: Math.max(1, Math.min(5, Math.round(+w.weight || 2))) }));
-      return { category: c, day: hkDay(), words };
+      return { category: c, day: hkDay(), at: new Date().toISOString(), words };
     });
   }
 

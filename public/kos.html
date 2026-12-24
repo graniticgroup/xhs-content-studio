@@ -150,7 +150,8 @@ nav.tabs button[aria-selected="true"]{color:var(--red);font-weight:700}
     <p class="sub">類目最近 7 天的熱門筆記和關鍵詞。同一類目當天已有同事載入就免費。</p>
     <div class="chips" id="hotCats" role="group" aria-label="類目"></div>
     <div class="card">
-      <div class="between"><h2><span class="catName"></span> · 關鍵詞雲</h2><span class="muted">最近 7 天</span></div>
+      <div class="between" style="align-items:center"><h2><span class="catName"></span> · 關鍵詞雲</h2><button class="btn ghost sm" id="cloudRefresh" data-cost="≈4" hidden>更新</button></div>
+      <div class="muted" id="cloudAt">最近 7 天</div>
       <div id="cloud"></div>
       <div class="picked" id="wordBox">
         <div>已選：<b id="wordSel" style="color:var(--red-ink)"></b></div>
@@ -158,7 +159,8 @@ nav.tabs button[aria-selected="true"]{color:var(--red);font-weight:700}
       </div>
     </div>
     <div class="between" style="margin-top:18px"><h2><span class="catName"></span> · 熱門筆記</h2>
-      <div class="row" role="group" aria-label="排序"><button class="pill" data-sort="reads" aria-pressed="true">閱讀量</button><button class="pill" data-sort="saves" aria-pressed="false">收藏量</button></div></div>
+      <div class="row"><div class="row" role="group" aria-label="排序"><button class="pill" data-sort="reads" aria-pressed="true">閱讀量</button><button class="pill" data-sort="saves" aria-pressed="false">收藏量</button></div><button class="btn ghost sm" id="trendRefresh" data-cost="≈2" hidden>更新</button></div></div>
+    <div class="muted" id="trendAt" style="margin-top:4px"></div>
     <div id="posts"></div>
   </section>
 
@@ -306,6 +308,7 @@ function syncCats() { $$("[data-c]").forEach((b) => b.setAttribute("aria-pressed
 let status = {}, hotFor = "";
 async function loadHot() {
   syncCats(); hotFor = S.cat; S.word = ""; $("#wordBox").classList.remove("on");
+  $("#cloudRefresh").hidden = $("#trendRefresh").hidden = true; $("#cloudAt").textContent = "最近 7 天"; $("#trendAt").textContent = "";
   $("#cloud").innerHTML = $("#posts").innerHTML = `<div class="loading">載入中…</div>`;
   try { status = await api("/api/kos/status", { category: S.cat }); } catch (e) { status = {}; }
   if (status.cloud) loadCloud(); else $("#cloud").innerHTML = `<div class="empty">今日還未有人載入 ${esc(S.cat)} 的關鍵詞雲<br><button class="btn sm" id="cloudGo" data-cost="3">載入關鍵詞雲</button></div>`;
@@ -314,12 +317,17 @@ async function loadHot() {
 document.addEventListener("click", (e) => {
   if (e.target.id === "cloudGo") loadCloud();
   if (e.target.id === "trendGo") loadTrend();
+  if (e.target.id === "cloudRefresh") loadCloud(true);
+  if (e.target.id === "trendRefresh") loadTrend(true);
 });
-async function loadCloud() {
+const hhmm = (iso) => { try { return new Date(iso).toLocaleString("zh-HK", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }); } catch { return ""; } };
+async function loadCloud(refresh) {
   const cat = S.cat;
   $("#cloud").innerHTML = `<div class="loading">整理關鍵詞中…（約 10–20 秒）</div>`;
+  $("#cloudRefresh").hidden = true;
   try {
-    const d = await api("/api/kos/cloud", { category: cat });
+    const d = await api("/api/kos/cloud", { category: cat, refresh: !!refresh });
+    $("#cloudAt").textContent = d.at ? `最近 7 天 · ${hhmm(d.at)} 更新` : "最近 7 天"; $("#cloudRefresh").hidden = false;
     if (cat !== S.cat) return;
     const words = d.words.slice().sort(() => Math.random() - 0.5);
     $("#cloud").innerHTML = words.length ? `<div class="cloud">${words.map((w) => `<button class="w${w.weight}" data-w="${esc(w.text)}" aria-pressed="false">${esc(w.text)}</button>`).join("")}</div>` : `<div class="empty">暫無數據</div>`;
@@ -337,11 +345,13 @@ $$("[data-sort]").forEach((b) => b.addEventListener("click", () => {
   if (status.trend && status.trend[S.sort]) loadTrend(); else $("#posts").innerHTML = `<div class="empty">按${S.sort === "saves" ? "收藏量" : "閱讀量"}排序<br><button class="btn sm" id="trendGo" data-cost="2">載入熱門筆記</button></div>`;
 }));
 let trendRows = [];
-async function loadTrend() {
+async function loadTrend(refresh) {
   const cat = S.cat;
   $("#posts").innerHTML = `<div class="loading">載入中…</div>`;
+  $("#trendRefresh").hidden = true;
   try {
-    const d = await api("/api/kos/trend", { category: cat, sort: S.sort });
+    const d = await api("/api/kos/trend", { category: cat, sort: S.sort, refresh: !!refresh });
+    $("#trendAt").textContent = d.at ? `${hhmm(d.at)} 更新` : ""; $("#trendRefresh").hidden = false;
     if (cat !== S.cat) return;
     status.trend = { ...(status.trend || {}), [S.sort]: true };
     trendRows = d.rows;

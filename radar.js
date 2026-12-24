@@ -15,6 +15,8 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     if (cache.size > 500) cache.delete(cache.keys().next().value);
     return value;
   }
+  // Lets a "更新" button drop cached answers that mention a category or keyword.
+  const clearCache = (...needles) => { for (const k of [...cache.keys()]) if (needles.some((n) => n && k.includes(n))) cache.delete(k); };
   const call = (endpoint, params) => cached(endpoint + JSON.stringify(params), () => rapid(endpoint, params));
 
   const CATEGORIES = {
@@ -309,6 +311,10 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     const shrink = (x) => signed ? x : x.replace(/imageView2\/2\/w\/\d+/, "imageView2/2/w/540");
     const base = shrink(url.href.replace(/^https?:/, ""));
     const list = signed ? [url.href, (url.protocol === "https:" ? "http:" : "https:") + base] : ["https:" + base, "http:" + base, url.href];
+    // Search-result covers (sns-*.xhscdn.com, signed) are often served as HEIC, which only Safari shows.
+    // The same picture id on ci.xiaohongshu.com can be asked for as JPG, so try that first.
+    const id = (url.pathname.match(/^\/((?:[a-z_]+\/)?1040[0-9a-z]{20,})/i) || [])[1];
+    if (id && /xhscdn\.com$/.test(url.hostname)) list.unshift(`https://ci.xiaohongshu.com/${id}?imageView2/2/w/540/format/jpg`, `https://sns-webpic-qc.xhscdn.com/${id}?imageView2/2/w/540/format/jpg`);
     return [...new Set(list)];
   }
 
@@ -325,7 +331,7 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
   async function fetchImage(u) {
     const tries = [];
     for (const cand of imgCandidates(u)) for (const referer of ["https://www.xiaohongshu.com/", null]) tries.push([cand, referer]);
-    let last = "no response";
+    let last = "no response", heic = null;
     for (const [cand, referer] of tries) {
       try {
         const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", accept: "image/webp,image/jpeg,image/png;q=0.9" };
@@ -338,11 +344,12 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
           // Trust the bytes over the label, and skip HEIC/AVIF: most browsers and OpenAI can't read them.
           const type = sniffImage(buf) || (/^image\/(jpeg|png|webp|gif)/.test(header) ? header : "");
           if (type && buf.length && !/heic|avif/.test(type)) return { type, buf };
-          if (/heic|avif/.test(type)) { last = `${r.status} ${type}`; continue; }
+          if (/heic|avif/.test(type)) { heic = heic || { type, buf }; last = `${r.status} ${type}`; continue; }
         }
         last = `${r.status} ${header}`;
       } catch (e) { last = e.name === "TimeoutError" ? "timeout" : e.message; }
     }
+    if (heic) return heic; // Safari (iPhone, Mac) can still show it; other browsers get the placeholder
     throw new HttpError(502, "image failed: " + last);
   }
 
@@ -365,5 +372,5 @@ module.exports = function makeRadar({ rapid, deepseek, HttpError, LANG, autoRun 
     res.end(hit.buf);
   }
 
-  return { CATEGORIES, call, suggest, searchNotes, resolveNoteId, fetchImage, inspiration, topicPost, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
+  return { CATEGORIES, call, clearCache, suggest, searchNotes, resolveNoteId, fetchImage, inspiration, topicPost, hot, longtail, compete, classifyKeywords, noteVoice, sentiment, listTopics, addTopic, deleteTopic, getTopic, snapshot, startAutoSnapshots, proxyImage };
 };
